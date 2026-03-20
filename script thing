@@ -1,0 +1,1367 @@
+-- GoatSploit v4.0
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+local Chat = game:GetService("Chat")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+local VALID_KEY = "G04T"
+local keyVerified = false
+
+-- State
+local flyEnabled, flyConn, flyBV, flyBG = false, nil, nil, nil
+local infiniteJumpEnabled, jumpConn = false, nil
+local bigEnabled, swordGiven = false, false
+local meshRainActive, meshRainConn, spawnedMeshes = false, nil, {}
+local farmerActive, farmerFloatConn, farmerChatConn, farmerFloatBP, farmerTitle = false, nil, nil, nil, nil
+local FLOAT_HEIGHT = 10
+local aimbotEnabled, aimbotConn = false, nil
+local dontClickActive = false
+local larryActive, larryPart, larrySound, larryConn = false, nil, nil, nil
+local musicSound, chaosSound, chaosActive = nil, nil, false
+local espEnabled, espConn, espBoxes = false, nil, {}
+local noclipConn = nil
+local statusBillboard, statusLabel = nil, nil
+local godmodeConn = nil
+local antiFallConn = nil
+local speedConn = nil
+local rainbowConn = nil
+local announceSound = nil
+
+local gearIds = {1368140,11838238,18824203,21070004,46011246,33798968,68252671,94530481,125013769,144785865,175081149,185729983,195509419,223766027,229651162}
+
+local themes = {
+	{name="Gold",   bg=Color3.fromRGB(14,11,7),   accent=Color3.fromRGB(200,145,30), text=Color3.fromRGB(230,180,50), tab=Color3.fromRGB(24,19,9)},
+	{name="Purple", bg=Color3.fromRGB(11,7,20),   accent=Color3.fromRGB(130,60,220), text=Color3.fromRGB(190,130,255),tab=Color3.fromRGB(18,11,32)},
+	{name="Red",    bg=Color3.fromRGB(18,5,5),    accent=Color3.fromRGB(200,35,35),  text=Color3.fromRGB(255,90,90),  tab=Color3.fromRGB(28,8,8)},
+	{name="Green",  bg=Color3.fromRGB(5,16,7),    accent=Color3.fromRGB(35,165,65),  text=Color3.fromRGB(90,230,110), tab=Color3.fromRGB(8,25,11)},
+	{name="Blue",   bg=Color3.fromRGB(5,10,22),   accent=Color3.fromRGB(35,110,220), text=Color3.fromRGB(90,170,255), tab=Color3.fromRGB(8,16,34)},
+	{name="Cyan",   bg=Color3.fromRGB(5,16,18),   accent=Color3.fromRGB(30,180,200), text=Color3.fromRGB(80,230,250), tab=Color3.fromRGB(8,24,28)},
+}
+local currentTheme = 1
+local mainFrame, titleBar, mainStroke, tabBarFrame, contentArea
+
+local function getCharParts()
+	character = player.Character or player.CharacterAdded:Wait()
+	humanoid = character:WaitForChild("Humanoid")
+	rootPart = character:WaitForChild("HumanoidRootPart")
+end
+
+player.CharacterAdded:Connect(function(c)
+	character = c
+	humanoid = c:WaitForChild("Humanoid")
+	rootPart = c:WaitForChild("HumanoidRootPart")
+	flyEnabled = false
+	infiniteJumpEnabled = false
+	bigEnabled = false
+	swordGiven = false
+end)
+
+-- === CORE FUNCTIONS ===
+local function enableFly()
+	getCharParts()
+	flyEnabled = true
+	flyBV = Instance.new("BodyVelocity")
+	flyBV.MaxForce = Vector3.new(1e5,1e5,1e5)
+	flyBV.Velocity = Vector3.zero
+	flyBV.Parent = rootPart
+	flyBG = Instance.new("BodyGyro")
+	flyBG.MaxTorque = Vector3.new(1e5,1e5,1e5)
+	flyBG.P = 1e4
+	flyBG.Parent = rootPart
+	local cam = workspace.CurrentCamera
+	flyConn = RunService.Heartbeat:Connect(function()
+		if not flyEnabled then return end
+		local cf = cam.CFrame
+		local dir = Vector3.zero
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then dir = dir + cf.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then dir = dir - cf.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then dir = dir - cf.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then dir = dir + cf.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then dir = dir - Vector3.new(0,1,0) end
+		flyBV.Velocity = dir.Magnitude > 0 and dir.Unit * 60 or Vector3.zero
+		flyBG.CFrame = cf
+	end)
+end
+local function disableFly()
+	flyEnabled = false
+	if flyConn then flyConn:Disconnect() flyConn = nil end
+	if flyBV then flyBV:Destroy() flyBV = nil end
+	if flyBG then flyBG:Destroy() flyBG = nil end
+end
+local function enableInfiniteJump()
+	infiniteJumpEnabled = true
+	jumpConn = UserInputService.JumpRequest:Connect(function()
+		if infiniteJumpEnabled and humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end)
+end
+local function disableInfiniteJump()
+	infiniteJumpEnabled = false
+	if jumpConn then jumpConn:Disconnect() jumpConn = nil end
+end
+local function makeBig()
+	getCharParts(); bigEnabled = true
+	humanoid.BodyDepthScale.Value=5 humanoid.BodyHeightScale.Value=5 humanoid.BodyWidthScale.Value=5 humanoid.HeadScale.Value=5
+end
+local function makeNormal()
+	bigEnabled = false
+	humanoid.BodyDepthScale.Value=1 humanoid.BodyHeightScale.Value=1 humanoid.BodyWidthScale.Value=1 humanoid.HeadScale.Value=1
+end
+local function giveSword()
+	if swordGiven then return end; swordGiven = true
+	local tool = Instance.new("Tool"); tool.Name = "GoatBlade"; tool.RequiresHandle = true
+	local handle = Instance.new("Part"); handle.Name="Handle"; handle.Size=Vector3.new(0.3,3,0.3)
+	handle.BrickColor=BrickColor.new("Bright blue"); handle.Material=Enum.Material.Neon; handle.Parent=tool
+	local weld=Instance.new("WeldConstraint"); weld.Part0=handle; weld.Part1=handle; weld.Parent=handle
+	local s=Instance.new("LocalScript")
+	s.Source='local t=script.Parent local d=false t.Activated:Connect(function() if d then return end d=true local c=t.Parent local r=c:FindFirstChild("HumanoidRootPart") if r then for _,v in ipairs(game.Players:GetPlayers()) do if v.Character and v~=game.Players.LocalPlayer then local o=v.Character:FindFirstChild("HumanoidRootPart") if o and(r.Position-o.Position).Magnitude<10 then local h=v.Character:FindFirstChildOfClass("Humanoid") if h then h:TakeDamage(30) end end end end end task.wait(0.5) d=false end)'
+	s.Parent=tool; tool.Parent=player.Backpack
+end
+local function giveRandomGear()
+	local id=gearIds[math.random(1,#gearIds)]
+	local t=game:GetObjects("rbxassetid://"..id)
+	if t and t[1] then t[1].Parent=player.Backpack end
+end
+local function giveAllGears()
+	for _,id in ipairs(gearIds) do
+		local t=game:GetObjects("rbxassetid://"..id)
+		if t and t[1] then t[1].Parent=player.Backpack end
+	end
+end
+local function setWalkSpeed(s) if humanoid then humanoid.WalkSpeed=s end end
+local function setJumpPower(p) if humanoid then humanoid.JumpPower=p end end
+local function setGravity(g) workspace.Gravity=g end
+local function killSelf() if humanoid then humanoid.Health=0 end end
+local function fullHeal() if humanoid then humanoid.Health=humanoid.MaxHealth end end
+local function setTimeOfDay(t) Lighting.TimeOfDay=t end
+local function setBrightness(b) Lighting.Brightness=b end
+local function setAmbient(r,g,b) Lighting.Ambient=Color3.fromRGB(r,g,b) end
+local function setFog(s,e) Lighting.FogStart=s; Lighting.FogEnd=e; Lighting.FogColor=Color3.fromRGB(180,180,180) end
+local function removeFog() Lighting.FogStart=0; Lighting.FogEnd=100000 end
+local function teleportToSpawn()
+	getCharParts()
+	local sp=workspace:FindFirstChildOfClass("SpawnLocation")
+	if sp then rootPart.CFrame=sp.CFrame+Vector3.new(0,5,0) end
+end
+local function chatMessage(msg)
+	pcall(function() Chat:Chat(character:FindFirstChild("Head") or rootPart, msg, Enum.ChatColor.Blue) end)
+end
+local function spinCharacter()
+	getCharParts()
+	local bg=Instance.new("BodyAngularVelocity"); bg.AngularVelocity=Vector3.new(0,20,0); bg.MaxTorque=Vector3.new(0,1e6,0); bg.Parent=rootPart
+	task.delay(3,function() bg:Destroy() end)
+end
+local function flingPlayer()
+	getCharParts()
+	local bv=Instance.new("BodyVelocity"); bv.Velocity=Vector3.new(math.random(-500,500),1000,math.random(-500,500)); bv.MaxForce=Vector3.new(1e6,1e6,1e6); bv.Parent=rootPart
+	task.delay(0.3,function() bv:Destroy() end)
+end
+local function makeInvisible()
+	for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") or p:IsA("Decal") then p.Transparency=1 end end
+end
+local function makeVisible()
+	for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Transparency=0 end end
+end
+local function enableNoclip()
+	if noclipConn then return end
+	noclipConn=RunService.Stepped:Connect(function()
+		if character then for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide=false end end end
+	end)
+end
+local function disableNoclip()
+	if noclipConn then noclipConn:Disconnect(); noclipConn=nil end
+end
+local function enableESP()
+	espEnabled=true
+	espConn=RunService.Heartbeat:Connect(function()
+		for _,p in ipairs(Players:GetPlayers()) do
+			if p~=player and p.Character then
+				local hr=p.Character:FindFirstChild("HumanoidRootPart")
+				local hum=p.Character:FindFirstChildOfClass("Humanoid")
+				if hr then
+					if not espBoxes[p] then
+						local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,70,0,55); bb.StudsOffset=Vector3.new(0,3.5,0); bb.AlwaysOnTop=true; bb.Parent=hr
+						local bg2=Instance.new("Frame"); bg2.Size=UDim2.new(1,0,1,0); bg2.BackgroundColor3=Color3.fromRGB(0,0,0); bg2.BackgroundTransparency=0.4; bg2.BorderSizePixel=0; bg2.Parent=bb
+						Instance.new("UICorner",bg2).CornerRadius=UDim.new(0,4)
+						local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1; lbl.TextColor3=Color3.fromRGB(255,100,100); lbl.TextSize=10; lbl.Font=Enum.Font.GothamBold; lbl.TextWrapped=true; lbl.Parent=bg2
+						espBoxes[p]={gui=bb,lbl=lbl}
+					end
+					local d=math.floor((rootPart.Position-hr.Position).Magnitude)
+					local hp=hum and math.floor(hum.Health) or 0
+					espBoxes[p].lbl.Text=p.Name.."\n"..hp.." HP\n"..d.." st"
+				end
+			end
+		end
+		for p,info in pairs(espBoxes) do
+			if not p.Character then
+				if info.gui and info.gui.Parent then info.gui:Destroy() end
+				espBoxes[p]=nil
+			end
+		end
+	end)
+end
+local function disableESP()
+	espEnabled=false
+	if espConn then espConn:Disconnect(); espConn=nil end
+	for _,info in pairs(espBoxes) do if info.gui and info.gui.Parent then info.gui:Destroy() end end
+	espBoxes={}
+end
+local function enableAimbot()
+	aimbotEnabled=true
+	aimbotConn=RunService.Heartbeat:Connect(function()
+		if not aimbotEnabled then return end
+		local cam=workspace.CurrentCamera
+		local near,nearD,nearHR=nil,math.huge,nil
+		for _,p in ipairs(Players:GetPlayers()) do
+			if p~=player and p.Character then
+				local hr=p.Character:FindFirstChild("HumanoidRootPart")
+				local hum=p.Character:FindFirstChildOfClass("Humanoid")
+				if hr and hum and hum.Health>0 then
+					local d=(cam.CFrame.Position-hr.Position).Magnitude
+					if d<nearD then nearD=d; near=p; nearHR=hr end
+				end
+			end
+		end
+		if nearHR then
+			cam.CFrame=cam.CFrame:Lerp(CFrame.new(cam.CFrame.Position,nearHR.Position+Vector3.new(0,1.5,0)),0.15)
+		end
+	end)
+end
+local function disableAimbot()
+	aimbotEnabled=false
+	if aimbotConn then aimbotConn:Disconnect(); aimbotConn=nil end
+end
+local function changeSkybox(id)
+	local sky=Lighting:FindFirstChildOfClass("Sky") or Instance.new("Sky")
+	sky.Parent=Lighting
+	local rid="rbxassetid://"..id
+	sky.SkyboxBk=rid; sky.SkyboxDn=rid; sky.SkyboxFt=rid; sky.SkyboxLf=rid; sky.SkyboxRt=rid; sky.SkyboxUp=rid
+end
+local function toggleMeshRain()
+	if meshRainActive then
+		meshRainActive=false
+		if meshRainConn then meshRainConn:Disconnect(); meshRainConn=nil end
+		for _,m in ipairs(spawnedMeshes) do if m and m.Parent then m:Destroy() end end
+		spawnedMeshes={}; return
+	end
+	changeSkybox("75015336400516"); meshRainActive=true; spawnedMeshes={}
+	local cols={Color3.fromRGB(220,170,40),Color3.fromRGB(80,200,120),Color3.fromRGB(80,160,255),Color3.fromRGB(220,80,80),Color3.fromRGB(200,80,220),Color3.fromRGB(255,255,255)}
+	local t=0
+	meshRainConn=RunService.Heartbeat:Connect(function(dt)
+		if not meshRainActive then return end
+		t=t+dt; if t<0.35 then return end; t=0
+		getCharParts()
+		local o=rootPart.Position
+		local p=Instance.new("Part"); p.Size=Vector3.new(math.random(6,18),math.random(6,18),math.random(6,18)); p.Color=cols[math.random(1,#cols)]; p.Material=Enum.Material.Neon
+		p.CFrame=CFrame.new(o.X+math.random(-120,120),o.Y+math.random(180,280),o.Z+math.random(-120,120))*CFrame.Angles(math.random(0,6),math.random(0,6),math.random(0,6)); p.CanCollide=true; p.Parent=workspace
+		local m=Instance.new("SpecialMesh"); m.MeshType=Enum.MeshType.FileMesh; m.MeshId="rbxassetid://16026119757"; m.Scale=Vector3.one; m.Parent=p
+		table.insert(spawnedMeshes,p); task.delay(12,function() if p and p.Parent then p:Destroy() end end)
+		if #spawnedMeshes>80 then local old=table.remove(spawnedMeshes,1); if old and old.Parent then old:Destroy() end end
+	end)
+end
+local function spawnTractor()
+	getCharParts()
+	local o=rootPart.Position; local a=math.random()*math.pi*2
+	local sp=Vector3.new(o.X+math.cos(a)*math.random(40,80),o.Y,o.Z+math.sin(a)*math.random(40,80))
+	local ea=a+math.pi+(math.random()-0.5)
+	local ep=Vector3.new(o.X+math.cos(ea)*math.random(30,60),o.Y,o.Z+math.sin(ea)*math.random(30,60))
+	local t=Instance.new("Part"); t.Size=Vector3.new(6,4,9); t.Color=Color3.fromRGB(34,85,34); t.CFrame=CFrame.new(sp,ep); t.CanCollide=true; t.Anchored=false; t.Parent=workspace
+	local mesh=Instance.new("SpecialMesh"); mesh.MeshType=Enum.MeshType.FileMesh; mesh.MeshId="rbxassetid://6406386770"; mesh.Scale=Vector3.new(0.035,0.035,0.035); mesh.Parent=t
+	local bv=Instance.new("BodyVelocity"); bv.MaxForce=Vector3.new(1e6,0,1e6)
+	local dir=ep-sp; bv.Velocity=dir.Magnitude>0 and dir.Unit*22 or Vector3.zero; bv.Parent=t
+	local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,100,0,28); bb.StudsOffset=Vector3.new(0,4,0); bb.AlwaysOnTop=false; bb.Parent=t
+	local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1; lbl.Text="TRACTOR"; lbl.TextColor3=Color3.fromRGB(255,220,60); lbl.TextSize=13; lbl.Font=Enum.Font.GothamBold; lbl.Parent=bb
+	task.delay(5,function()
+		if not t or not t.Parent then return end
+		pcall(function() bv:Destroy() end); t.Anchored=true
+		for i=1,30 do task.wait(0.1); if t and t.Parent then t.Transparency=i/30 end end
+		if t and t.Parent then t:Destroy() end
+	end)
+end
+local function doTractorWave()
+	pcall(function() Chat:Chat(character:FindFirstChild("Head") or rootPart,"Watch out for the tractors!",Enum.ChatColor.Red) end)
+	for i=1,3 do task.delay((i-1)*0.5,function() pcall(spawnTractor) end) end
+end
+local function buildFarmerTitle()
+	getCharParts()
+	local head=character:FindFirstChild("Head"); if not head then return end
+	if farmerTitle then farmerTitle:Destroy() end
+	local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,220,0,36); bb.StudsOffset=Vector3.new(0,3.2,0); bb.AlwaysOnTop=false; bb.Parent=head
+	local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1; lbl.Text="THE FARMER"; lbl.TextColor3=Color3.fromRGB(139,90,43); lbl.TextSize=18; lbl.Font=Enum.Font.GothamBold; lbl.TextStrokeTransparency=0; lbl.Parent=bb
+	farmerTitle=bb
+end
+local function enableFarmerBoss()
+	farmerActive=true; buildFarmerTitle(); getCharParts()
+	farmerFloatBP=Instance.new("BodyPosition"); farmerFloatBP.MaxForce=Vector3.new(0,1e5,0); farmerFloatBP.P=1e4; farmerFloatBP.D=500; farmerFloatBP.Position=rootPart.Position+Vector3.new(0,FLOAT_HEIGHT,0); farmerFloatBP.Parent=rootPart
+	local rp=RaycastParams.new()
+	farmerFloatConn=RunService.Heartbeat:Connect(function()
+		if not farmerActive or not rootPart or not rootPart.Parent then return end
+		rp.FilterDescendantsInstances={character}; rp.FilterType=Enum.RaycastFilterType.Exclude
+		local res=workspace:Raycast(rootPart.Position,Vector3.new(0,-(FLOAT_HEIGHT+25),0),rp)
+		if res then farmerFloatBP.Position=Vector3.new(rootPart.Position.X,res.Position.Y+FLOAT_HEIGHT,rootPart.Position.Z) end
+	end)
+	doTractorWave()
+	local timer=0
+	farmerChatConn=RunService.Heartbeat:Connect(function(dt)
+		if not farmerActive then return end
+		timer=timer+dt; if timer>=20 then timer=0; doTractorWave() end
+	end)
+end
+local function disableFarmerBoss()
+	farmerActive=false
+	if farmerFloatConn then farmerFloatConn:Disconnect(); farmerFloatConn=nil end
+	if farmerChatConn then farmerChatConn:Disconnect(); farmerChatConn=nil end
+	if farmerFloatBP then farmerFloatBP:Destroy(); farmerFloatBP=nil end
+	if farmerTitle then farmerTitle:Destroy(); farmerTitle=nil end
+end
+local function spawnLarry()
+	if larryActive then
+		larryActive=false
+		if larryConn then larryConn:Disconnect(); larryConn=nil end
+		if larrySound then larrySound:Stop(); larrySound:Destroy(); larrySound=nil end
+		if larryPart then larryPart:Destroy(); larryPart=nil end; return
+	end
+	larryActive=true; getCharParts()
+	larryPart=Instance.new("Part"); larryPart.Name="NextbotLarry"; larryPart.Size=Vector3.new(6,6,0.05); larryPart.Anchored=false; larryPart.CanCollide=false; larryPart.CastShadow=false; larryPart.Transparency=1; larryPart.Massless=true; larryPart.Parent=workspace
+	local bv=Instance.new("BodyVelocity"); bv.MaxForce=Vector3.new(1e6,0,1e6); bv.Velocity=Vector3.zero; bv.Parent=larryPart
+	local bg=Instance.new("BodyGyro"); bg.MaxTorque=Vector3.new(0,1e6,0); bg.P=1e5; bg.D=200; bg.Parent=larryPart
+	local bpY=Instance.new("BodyPosition"); bpY.MaxForce=Vector3.new(0,1e5,0); bpY.P=1e4; bpY.D=300; bpY.Parent=larryPart
+	for _,face in ipairs({Enum.NormalId.Front,Enum.NormalId.Back}) do
+		local sg=Instance.new("SurfaceGui"); sg.Face=face; sg.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize=Vector2.new(512,512); sg.AlwaysOnTop=true; sg.LightInfluence=0; sg.Parent=larryPart
+		local img=Instance.new("ImageLabel"); img.Size=UDim2.new(1,0,1,0); img.BackgroundTransparency=1; img.Image="rbxassetid://92242952792187"; img.ScaleType=Enum.ScaleType.Fit; img.Parent=sg
+	end
+	larrySound=Instance.new("Sound"); larrySound.SoundId="rbxassetid://74483181695753"; larrySound.Volume=0; larrySound.Looped=true; larrySound.RollOffMaxDistance=1000000; larrySound.RollOffMinDistance=1000000; larrySound.Parent=larryPart; larrySound:Play()
+	larryPart.CFrame=CFrame.new(rootPart.Position+Vector3.new(math.random(80,120),0,math.random(80,120)))
+	larryConn=RunService.Heartbeat:Connect(function(dt)
+		if not larryActive or not larryPart or not larryPart.Parent then return end
+		local nearD,nearP,nearR=math.huge,nil,nil
+		for _,p in ipairs(Players:GetPlayers()) do
+			if p.Character then
+				local hr=p.Character:FindFirstChild("HumanoidRootPart"); local hum=p.Character:FindFirstChildOfClass("Humanoid")
+				if hr and hum and hum.Health>0 then
+					local d=(larryPart.Position-hr.Position).Magnitude
+					if d<nearD then nearD=d; nearP=p; nearR=hr end
+				end
+			end
+		end
+		if not nearR then return end
+		local flat=Vector3.new(nearR.Position.X-larryPart.Position.X,0,nearR.Position.Z-larryPart.Position.Z)
+		local spd=nearD<20 and 80 or nearD<60 and 6+(28-6)*(1-(nearD-20)/40) or 6
+		if flat.Magnitude>0.1 then bv.Velocity=flat.Unit*spd; bg.CFrame=CFrame.new(larryPart.Position,larryPart.Position+flat) else bv.Velocity=Vector3.zero end
+		local rp2=RaycastParams.new(); rp2.FilterDescendantsInstances={larryPart}; rp2.FilterType=Enum.RaycastFilterType.Exclude
+		local gr=workspace:Raycast(larryPart.Position,Vector3.new(0,-20,0),rp2)
+		if gr then bpY.Position=Vector3.new(larryPart.Position.X,gr.Position.Y+4,larryPart.Position.Z) end
+		larrySound.Volume=nearD<80 and math.clamp(1-(nearD/80),0,1)*10 or 0
+		if nearD<4 then local hum=nearP.Character and nearP.Character:FindFirstChildOfClass("Humanoid"); if hum then hum.Health=0 end end
+	end)
+end
+
+local function updateStatusBoard()
+	pcall(function()
+		getCharParts()
+		local head=character:FindFirstChild("Head"); if not head then return end
+		local modes={}
+		if flyEnabled then table.insert(modes,"FLY") end
+		if farmerActive then table.insert(modes,"FARMER") end
+		if aimbotEnabled then table.insert(modes,"AIMBOT") end
+		if espEnabled then table.insert(modes,"ESP") end
+		if larryActive then table.insert(modes,"LARRY") end
+		if chaosActive then table.insert(modes,"HORROR") end
+		if godmodeConn then table.insert(modes,"GOD") end
+		if #modes==0 then if statusBillboard then statusBillboard.Enabled=false end; return end
+		if not statusBillboard or not statusBillboard.Parent then
+			statusBillboard=Instance.new("BillboardGui"); statusBillboard.Name="GoatStatus"; statusBillboard.Size=UDim2.new(0,180,0,22); statusBillboard.StudsOffset=Vector3.new(0,5.5,0); statusBillboard.AlwaysOnTop=false; statusBillboard.Parent=head
+			statusLabel=Instance.new("TextLabel"); statusLabel.Size=UDim2.new(1,0,1,0); statusLabel.BackgroundColor3=Color3.fromRGB(0,0,0); statusLabel.BackgroundTransparency=0.35; statusLabel.TextColor3=Color3.fromRGB(220,170,40); statusLabel.TextSize=10; statusLabel.Font=Enum.Font.GothamBold; statusLabel.TextXAlignment=Enum.TextXAlignment.Center; statusLabel.Parent=statusBillboard
+			Instance.new("UICorner",statusLabel).CornerRadius=UDim.new(0,4)
+		end
+		statusBillboard.Enabled=true; statusLabel.Text=table.concat(modes," | ")
+	end)
+end
+RunService.Heartbeat:Connect(updateStatusBoard)
+
+-- === GUI CONSTRUCTION ===
+local ScreenGui=Instance.new("ScreenGui"); ScreenGui.Name="GoatSploit"; ScreenGui.ResetOnSpawn=false; ScreenGui.IgnoreGuiInset=true; ScreenGui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; ScreenGui.Parent=player.PlayerGui
+
+-- === LOADING SCREEN ===
+local loadFrame=Instance.new("Frame"); loadFrame.Name="LoadScreen"; loadFrame.Size=UDim2.new(1,0,1,0); loadFrame.BackgroundColor3=Color3.fromRGB(8,6,3); loadFrame.BorderSizePixel=0; loadFrame.ZIndex=100; loadFrame.Parent=ScreenGui
+
+local loadBg=Instance.new("Frame"); loadBg.Size=UDim2.new(1,0,1,0); loadBg.BackgroundColor3=Color3.fromRGB(8,6,3); loadBg.BorderSizePixel=0; loadBg.Parent=loadFrame
+
+local loadCanvas=Instance.new("Frame"); loadCanvas.Size=UDim2.new(1,0,1,0); loadCanvas.BackgroundTransparency=1; loadCanvas.ZIndex=101; loadCanvas.Parent=loadFrame
+
+local loadTitle=Instance.new("TextLabel"); loadTitle.Size=UDim2.new(1,0,0,80); loadTitle.Position=UDim2.new(0,0,0.28,0); loadTitle.BackgroundTransparency=1; loadTitle.Text="GoatSploit"; loadTitle.TextColor3=Color3.fromRGB(220,170,40); loadTitle.TextSize=58; loadTitle.Font=Enum.Font.GothamBold; loadTitle.TextXAlignment=Enum.TextXAlignment.Center; loadTitle.ZIndex=102; loadTitle.Parent=loadCanvas
+local loadSub=Instance.new("TextLabel"); loadSub.Size=UDim2.new(1,0,0,28); loadSub.Position=UDim2.new(0,0,0.28,80); loadSub.BackgroundTransparency=1; loadSub.Text="v4.0  |  The Ultimate Goat Experience"; loadSub.TextColor3=Color3.fromRGB(140,105,35); loadSub.TextSize=15; loadSub.Font=Enum.Font.Gotham; loadSub.TextXAlignment=Enum.TextXAlignment.Center; loadSub.ZIndex=102; loadSub.Parent=loadCanvas
+
+local barBg=Instance.new("Frame"); barBg.Size=UDim2.new(0,500,0,10); barBg.Position=UDim2.new(0.5,-250,0.62,0); barBg.BackgroundColor3=Color3.fromRGB(30,24,10); barBg.BorderSizePixel=0; barBg.ZIndex=102; barBg.Parent=loadCanvas; Instance.new("UICorner",barBg).CornerRadius=UDim.new(1,0)
+local barFill=Instance.new("Frame"); barFill.Size=UDim2.new(0,0,1,0); barFill.BackgroundColor3=Color3.fromRGB(220,170,40); barFill.BorderSizePixel=0; barFill.ZIndex=103; barFill.Parent=barBg; Instance.new("UICorner",barFill).CornerRadius=UDim.new(1,0)
+local barGlow=Instance.new("UIStroke"); barGlow.Color=Color3.fromRGB(255,210,80); barGlow.Thickness=1; barGlow.Parent=barBg
+
+local loadPct=Instance.new("TextLabel"); loadPct.Size=UDim2.new(0,500,0,20); loadPct.Position=UDim2.new(0.5,-250,0.62,14); loadPct.BackgroundTransparency=1; loadPct.Text="0%"; loadPct.TextColor3=Color3.fromRGB(180,130,30); loadPct.TextSize=12; loadPct.Font=Enum.Font.Gotham; loadPct.TextXAlignment=Enum.TextXAlignment.Center; loadPct.ZIndex=102; loadPct.Parent=loadCanvas
+
+local funFacts={
+	"Goats have rectangular pupils — giving them a 320° field of vision.",
+	"The first computer bug was an actual moth found in a relay.",
+	"Honey never expires. 3000-year-old honey found in Egyptian tombs was edible.",
+	"A group of flamingos is called a flamboyance.",
+	"Bananas are berries. Strawberries are not.",
+	"Cleopatra lived closer in time to the Moon landing than to the construction of the Great Pyramid.",
+	"The shortest war in history lasted 38 to 45 minutes (Anglo-Zanzibar War, 1896).",
+	"Goats can faint when startled — they have a condition called myotonia congenita.",
+	"There are more possible chess games than atoms in the observable universe.",
+	"A day on Venus is longer than a year on Venus.",
+	"Crows remember human faces and can hold grudges for years.",
+	"Octopuses have three hearts, blue blood, and can taste with their arms.",
+	"The Eiffel Tower grows about 6 inches taller in summer due to thermal expansion.",
+	"Nintendo was founded in 1889 — originally as a playing card company.",
+	"The average cloud weighs around 1.1 million pounds.",
+}
+
+local factLabel=Instance.new("TextLabel"); factLabel.Size=UDim2.new(0,600,0,28); factLabel.Position=UDim2.new(0.5,-300,0.68,0); factLabel.BackgroundTransparency=1; factLabel.Text=funFacts[1]; factLabel.TextColor3=Color3.fromRGB(100,85,50); factLabel.TextSize=12; factLabel.Font=Enum.Font.Gotham; factLabel.TextXAlignment=Enum.TextXAlignment.Center; factLabel.TextWrapped=true; factLabel.ZIndex=102; factLabel.Parent=loadCanvas
+
+local loadStatus=Instance.new("TextLabel"); loadStatus.Size=UDim2.new(1,0,0,20); loadStatus.Position=UDim2.new(0,0,0.74,0); loadStatus.BackgroundTransparency=1; loadStatus.Text="Initializing..."; loadStatus.TextColor3=Color3.fromRGB(80,65,30); loadStatus.TextSize=11; loadStatus.Font=Enum.Font.Gotham; loadStatus.TextXAlignment=Enum.TextXAlignment.Center; loadStatus.ZIndex=102; loadStatus.Parent=loadCanvas
+
+local loadSteps={"Initializing GoatSploit...","Loading goat DNA...","Calibrating hooves...","Connecting to the herd...","Charging aimbot lasers...","Summoning Larry...","Installing chaos protocols...","Polishing the GUI...","Verifying key system...","Almost ready..."}
+
+task.spawn(function()
+	local dur=math.random(10,15)
+	local factIdx=1
+	local factTimer=0
+	local startTime=tick()
+	while tick()-startTime < dur do
+		local elapsed=tick()-startTime
+		local pct=math.clamp(elapsed/dur,0,1)
+		TweenService:Create(barFill,TweenInfo.new(0.3),{Size=UDim2.new(pct,0,1,0)}):Play()
+		loadPct.Text=math.floor(pct*100).."%"
+		local stepIdx=math.clamp(math.floor(pct*#loadSteps)+1,1,#loadSteps)
+		loadStatus.Text=loadSteps[stepIdx]
+		factTimer=factTimer+0.1
+		if factTimer>=5 then
+			factTimer=0; factIdx=factIdx%#funFacts+1
+			TweenService:Create(factLabel,TweenInfo.new(0.4),{TextTransparency=1}):Play()
+			task.wait(0.4); factLabel.Text=funFacts[factIdx]
+			TweenService:Create(factLabel,TweenInfo.new(0.4),{TextTransparency=0}):Play()
+		end
+		task.wait(0.1)
+	end
+	TweenService:Create(barFill,TweenInfo.new(0.3),{Size=UDim2.new(1,0,1,0)}):Play()
+	loadPct.Text="100%"; loadStatus.Text="Done! Welcome, "..player.Name.."."
+	task.wait(0.8)
+	for _,c in ipairs(loadFrame:GetDescendants()) do
+		pcall(function()
+			if c:IsA("TextLabel") or c:IsA("TextButton") or c:IsA("TextBox") then
+				TweenService:Create(c,TweenInfo.new(0.5),{TextTransparency=1,BackgroundTransparency=1}):Play()
+			elseif c:IsA("Frame") or c:IsA("ImageLabel") then
+				TweenService:Create(c,TweenInfo.new(0.5),{BackgroundTransparency=1,ImageTransparency=1}):Play()
+			end
+		end)
+	end
+	TweenService:Create(loadFrame,TweenInfo.new(0.6),{BackgroundTransparency=1}):Play()
+	task.wait(0.65)
+	loadFrame.Visible=false
+	-- keyFrame is shown by the deferred reveal below
+	_G.__GoatShowKey=true
+end)
+
+-- === KEY SCREEN ===
+local keyFrame=Instance.new("Frame"); keyFrame.Name="KeySystem"; keyFrame.Size=UDim2.new(0,0,0,0); keyFrame.Position=UDim2.new(0.5,0,0.5,0); keyFrame.BackgroundColor3=Color3.fromRGB(12,10,6); keyFrame.BorderSizePixel=0; keyFrame.ZIndex=50; keyFrame.Visible=true; keyFrame.Parent=ScreenGui
+Instance.new("UICorner",keyFrame).CornerRadius=UDim.new(0,16)
+local kfStroke=Instance.new("UIStroke"); kfStroke.Color=Color3.fromRGB(200,145,30); kfStroke.Thickness=2; kfStroke.Parent=keyFrame
+
+local kfGrad=Instance.new("UIGradient"); kfGrad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(20,16,8)),ColorSequenceKeypoint.new(1,Color3.fromRGB(10,8,4))}); kfGrad.Rotation=135; kfGrad.Parent=keyFrame
+
+local kfTitle=Instance.new("TextLabel"); kfTitle.Size=UDim2.new(1,0,0,52); kfTitle.Position=UDim2.new(0,0,0,14); kfTitle.BackgroundTransparency=1; kfTitle.Text="GoatSploit"; kfTitle.TextColor3=Color3.fromRGB(230,180,50); kfTitle.TextSize=30; kfTitle.Font=Enum.Font.GothamBold; kfTitle.ZIndex=51; kfTitle.Parent=keyFrame
+local kfSub=Instance.new("TextLabel"); kfSub.Size=UDim2.new(1,0,0,20); kfSub.Position=UDim2.new(0,0,0,58); kfSub.BackgroundTransparency=1; kfSub.Text="Enter your key to access the panel"; kfSub.TextColor3=Color3.fromRGB(130,100,40); kfSub.TextSize=12; kfSub.Font=Enum.Font.Gotham; kfSub.ZIndex=51; kfSub.Parent=keyFrame
+
+local keyInput=Instance.new("TextBox"); keyInput.Size=UDim2.new(0,320,0,44); keyInput.Position=UDim2.new(0.5,-160,0,90); keyInput.BackgroundColor3=Color3.fromRGB(22,18,9); keyInput.BorderSizePixel=0; keyInput.Text=""; keyInput.PlaceholderText="Enter key..."; keyInput.TextColor3=Color3.fromRGB(230,180,50); keyInput.PlaceholderColor3=Color3.fromRGB(90,70,25); keyInput.TextSize=16; keyInput.Font=Enum.Font.Gotham; keyInput.ClearTextOnFocus=false; keyInput.ZIndex=51; keyInput.Parent=keyFrame
+Instance.new("UICorner",keyInput).CornerRadius=UDim.new(0,9)
+local kiStroke=Instance.new("UIStroke"); kiStroke.Color=Color3.fromRGB(180,130,30); kiStroke.Thickness=1; kiStroke.Parent=keyInput
+
+local keyError=Instance.new("TextLabel"); keyError.Size=UDim2.new(1,0,0,16); keyError.Position=UDim2.new(0,0,0,138); keyError.BackgroundTransparency=1; keyError.Text=""; keyError.TextColor3=Color3.fromRGB(220,60,60); keyError.TextSize=11; keyError.Font=Enum.Font.Gotham; keyError.ZIndex=51; keyError.Parent=keyFrame
+
+local verifyBtn=Instance.new("TextButton"); verifyBtn.Size=UDim2.new(0,320,0,42); verifyBtn.Position=UDim2.new(0.5,-160,0,158); verifyBtn.BackgroundColor3=Color3.fromRGB(200,145,30); verifyBtn.BorderSizePixel=0; verifyBtn.Text="Verify Key"; verifyBtn.TextColor3=Color3.fromRGB(12,10,6); verifyBtn.TextSize=15; verifyBtn.Font=Enum.Font.GothamBold; verifyBtn.ZIndex=51; verifyBtn.Parent=keyFrame
+Instance.new("UICorner",verifyBtn).CornerRadius=UDim.new(0,9)
+
+local getKeyBtn=Instance.new("TextButton"); getKeyBtn.Size=UDim2.new(0,320,0,36); getKeyBtn.Position=UDim2.new(0.5,-160,0,208); getKeyBtn.BackgroundColor3=Color3.fromRGB(22,18,9); getKeyBtn.BorderSizePixel=0; getKeyBtn.Text="Get Key  —  discord.gg/uHx8taNhjh"; getKeyBtn.TextColor3=Color3.fromRGB(180,130,30); getKeyBtn.TextSize=12; getKeyBtn.Font=Enum.Font.GothamBold; getKeyBtn.ZIndex=51; getKeyBtn.Parent=keyFrame
+Instance.new("UICorner",getKeyBtn).CornerRadius=UDim.new(0,9)
+local gkS=Instance.new("UIStroke"); gkS.Color=Color3.fromRGB(180,130,30); gkS.Thickness=1; gkS.Parent=getKeyBtn
+
+getKeyBtn.MouseButton1Click:Connect(function()
+	pcall(function() setclipboard("https://discord.gg/uHx8taNhjh") end)
+	getKeyBtn.Text="Link copied!"; task.delay(2,function() getKeyBtn.Text="Get Key  —  discord.gg/uHx8taNhjh" end)
+end)
+
+-- Wait for loading screen to signal done, then pop in key frame
+task.spawn(function()
+	while not _G.__GoatShowKey do task.wait(0.05) end
+	_G.__GoatShowKey = false
+	task.wait(0.05)
+	keyFrame.Visible = true
+	TweenService:Create(keyFrame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0, 400, 0, 280),
+		Position = UDim2.new(0.5, -200, 0.5, -140),
+	}):Play()
+end)
+
+-- === MAIN FRAME ===
+mainFrame=Instance.new("Frame"); mainFrame.Name="MainFrame"; mainFrame.Size=UDim2.new(0,900,0,560); mainFrame.Position=UDim2.new(0.5,-450,0.5,-280); mainFrame.BackgroundColor3=Color3.fromRGB(14,11,7); mainFrame.BorderSizePixel=0; mainFrame.Active=true; mainFrame.Draggable=true; mainFrame.ClipsDescendants=true; mainFrame.Visible=false; mainFrame.Parent=ScreenGui
+Instance.new("UICorner",mainFrame).CornerRadius=UDim.new(0,14)
+mainStroke=Instance.new("UIStroke"); mainStroke.Color=Color3.fromRGB(200,145,30); mainStroke.Thickness=2; mainStroke.Parent=mainFrame
+local mfGrad=Instance.new("UIGradient"); mfGrad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(20,16,8)),ColorSequenceKeypoint.new(1,Color3.fromRGB(10,8,4))}); mfGrad.Rotation=120; mfGrad.Parent=mainFrame
+
+local particleCanvas=Instance.new("Frame"); particleCanvas.Name="ParticleCanvas"; particleCanvas.Size=UDim2.new(1,0,1,0); particleCanvas.BackgroundTransparency=1; particleCanvas.ZIndex=1; particleCanvas.ClipsDescendants=true; particleCanvas.Parent=mainFrame
+
+titleBar=Instance.new("Frame"); titleBar.Size=UDim2.new(1,0,0,46); titleBar.BackgroundColor3=Color3.fromRGB(20,16,8); titleBar.BorderSizePixel=0; titleBar.ZIndex=5; titleBar.Parent=mainFrame
+Instance.new("UICorner",titleBar).CornerRadius=UDim.new(0,14)
+local tbGrad=Instance.new("UIGradient"); tbGrad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(28,22,10)),ColorSequenceKeypoint.new(1,Color3.fromRGB(16,13,6))}); tbGrad.Rotation=90; tbGrad.Parent=titleBar
+
+local titleIcon=Instance.new("TextLabel"); titleIcon.Size=UDim2.new(0,36,0,36); titleIcon.Position=UDim2.new(0,10,0,5); titleIcon.BackgroundTransparency=1; titleIcon.Text=""; titleIcon.TextColor3=Color3.fromRGB(220,170,40); titleIcon.TextSize=22; titleIcon.Font=Enum.Font.GothamBold; titleIcon.ZIndex=6; titleIcon.Parent=titleBar
+local titleLabel=Instance.new("TextLabel"); titleLabel.Size=UDim2.new(0,300,1,0); titleLabel.Position=UDim2.new(0,46,0,0); titleLabel.BackgroundTransparency=1; titleLabel.Text="GoatSploit  v4.0"; titleLabel.TextColor3=Color3.fromRGB(230,180,50); titleLabel.TextSize=16; titleLabel.Font=Enum.Font.GothamBold; titleLabel.TextXAlignment=Enum.TextXAlignment.Left; titleLabel.ZIndex=6; titleLabel.Parent=titleBar
+local titleSub=Instance.new("TextLabel"); titleSub.Size=UDim2.new(0,200,1,0); titleSub.Position=UDim2.new(0,200,0,0); titleSub.BackgroundTransparency=1; titleSub.Text="Goat Mode Activated  |  "..player.Name; titleSub.TextColor3=Color3.fromRGB(120,90,30); titleSub.TextSize=11; titleSub.Font=Enum.Font.Gotham; titleSub.TextXAlignment=Enum.TextXAlignment.Left; titleSub.ZIndex=6; titleSub.Parent=titleBar
+
+local function makeTitleBtn(text,color,xOff)
+	local b=Instance.new("TextButton"); b.Size=UDim2.new(0,30,0,30); b.Position=UDim2.new(1,xOff,0,8); b.BackgroundColor3=color; b.BorderSizePixel=0; b.Text=text; b.TextColor3=Color3.fromRGB(255,255,255); b.TextSize=14; b.Font=Enum.Font.GothamBold; b.ZIndex=6; b.Parent=titleBar
+	Instance.new("UICorner",b).CornerRadius=UDim.new(0,6); return b
+end
+local closeBtn=makeTitleBtn("X",Color3.fromRGB(190,45,45),-38)
+local minimizeBtn=makeTitleBtn("-",Color3.fromRGB(190,135,30),-74)
+
+contentArea=Instance.new("Frame"); contentArea.Size=UDim2.new(1,0,1,-46); contentArea.Position=UDim2.new(0,0,0,46); contentArea.BackgroundTransparency=1; contentArea.ZIndex=2; contentArea.Parent=mainFrame
+
+local contentVisible=true
+minimizeBtn.MouseButton1Click:Connect(function()
+	contentVisible=not contentVisible; contentArea.Visible=contentVisible
+	mainFrame.Size=contentVisible and UDim2.new(0,900,0,560) or UDim2.new(0,900,0,46)
+end)
+
+local reopenBtn=Instance.new("TextButton"); reopenBtn.Size=UDim2.new(0,150,0,36); reopenBtn.Position=UDim2.new(0,10,1,-46); reopenBtn.BackgroundColor3=Color3.fromRGB(20,16,8); reopenBtn.BorderSizePixel=0; reopenBtn.Text="GoatSploit"; reopenBtn.TextColor3=Color3.fromRGB(220,170,40); reopenBtn.TextSize=14; reopenBtn.Font=Enum.Font.GothamBold; reopenBtn.Visible=false; reopenBtn.ZIndex=10; reopenBtn.Parent=ScreenGui
+Instance.new("UICorner",reopenBtn).CornerRadius=UDim.new(0,9)
+local rbS=Instance.new("UIStroke"); rbS.Color=Color3.fromRGB(200,145,30); rbS.Thickness=2; rbS.Parent=reopenBtn
+
+closeBtn.MouseButton1Click:Connect(function() mainFrame.Visible=false; reopenBtn.Visible=true end)
+reopenBtn.MouseButton1Click:Connect(function() mainFrame.Visible=true; reopenBtn.Visible=false end)
+
+verifyBtn.MouseButton1Click:Connect(function()
+	if keyInput.Text==VALID_KEY then
+		keyVerified=true
+		TweenService:Create(keyFrame,TweenInfo.new(0.5,Enum.EasingStyle.Back,Enum.EasingDirection.In),{Size=UDim2.new(0,0,0,0),Position=UDim2.new(0.5,0,0.5,0),BackgroundTransparency=1}):Play()
+		task.delay(0.5,function() keyFrame.Visible=false; mainFrame.Visible=true end)
+	else
+		keyError.Text="Wrong key."
+		keyInput.Text=""
+		TweenService:Create(keyFrame,TweenInfo.new(0.05),{Position=UDim2.new(0.5,-205,0.5,-140)}):Play()
+		task.wait(0.05); TweenService:Create(keyFrame,TweenInfo.new(0.05),{Position=UDim2.new(0.5,-195,0.5,-140)}):Play()
+		task.wait(0.05); TweenService:Create(keyFrame,TweenInfo.new(0.05),{Position=UDim2.new(0.5,-200,0.5,-140)}):Play()
+	end
+end)
+
+-- === TAB SYSTEM ===
+tabBarFrame=Instance.new("Frame"); tabBarFrame.Size=UDim2.new(1,0,0,38); tabBarFrame.BackgroundColor3=Color3.fromRGB(18,14,7); tabBarFrame.BorderSizePixel=0; tabBarFrame.ClipsDescendants=true; tabBarFrame.ZIndex=3; tabBarFrame.Parent=contentArea
+local tbL=Instance.new("UIListLayout"); tbL.FillDirection=Enum.FillDirection.Horizontal; tbL.VerticalAlignment=Enum.VerticalAlignment.Center; tbL.Padding=UDim.new(0,3); tbL.Parent=tabBarFrame
+local tbP=Instance.new("UIPadding"); tbP.PaddingLeft=UDim.new(0,6); tbP.Parent=tabBarFrame
+
+local scrollContainer=Instance.new("Frame"); scrollContainer.Size=UDim2.new(1,0,1,-38); scrollContainer.Position=UDim2.new(0,0,0,38); scrollContainer.BackgroundTransparency=1; scrollContainer.ClipsDescendants=true; scrollContainer.ZIndex=2; scrollContainer.Parent=contentArea
+
+local categories={
+	{name="Home",        color=Color3.fromRGB(100,180,255), icon=""},
+	{name="Powers",      color=Color3.fromRGB(220,170,40),  icon=""},
+	{name="Speed",       color=Color3.fromRGB(80,200,255),  icon=""},
+	{name="Combat",      color=Color3.fromRGB(220,70,70),   icon=""},
+	{name="World",       color=Color3.fromRGB(80,210,100),  icon=""},
+	{name="Chaos",       color=Color3.fromRGB(210,70,220),  icon=""},
+	{name="Visuals",     color=Color3.fromRGB(255,160,60),  icon=""},
+	{name="Spy",         color=Color3.fromRGB(255,110,170), icon=""},
+	{name="Trolling",    color=Color3.fromRGB(255,200,50),  icon=""},
+	{name="Builds",      color=Color3.fromRGB(130,200,255), icon=""},
+	{name="Audio",       color=Color3.fromRGB(150,255,150), icon=""},
+	{name="Fun",         color=Color3.fromRGB(255,140,140), icon=""},
+	{name="Misc",        color=Color3.fromRGB(160,160,160), icon=""},
+	{name="Particles",   color=Color3.fromRGB(200,160,255), icon=""},
+	{name="Settings",    color=Color3.fromRGB(120,210,230), icon=""},
+}
+
+local tabFrames={}
+local tabButtons={}
+
+local function makeGridPage()
+	local page=Instance.new("ScrollingFrame"); page.Size=UDim2.new(1,0,1,0); page.BackgroundTransparency=1; page.ScrollBarThickness=4; page.ScrollBarImageColor3=Color3.fromRGB(180,130,30); page.BorderSizePixel=0; page.Visible=false; page.CanvasSize=UDim2.new(0,0,0,900); page.ZIndex=2; page.Parent=scrollContainer
+	local grid=Instance.new("UIGridLayout"); grid.CellSize=UDim2.new(0,165,0,50); grid.CellPadding=UDim2.new(0,6,0,6); grid.HorizontalAlignment=Enum.HorizontalAlignment.Left; grid.SortOrder=Enum.SortOrder.LayoutOrder; grid.Parent=page
+	local pad=Instance.new("UIPadding"); pad.PaddingLeft=UDim.new(0,8); pad.PaddingTop=UDim.new(0,8); pad.PaddingRight=UDim.new(0,8); pad.Parent=page
+	return page
+end
+
+local homePage=Instance.new("Frame"); homePage.Size=UDim2.new(1,0,1,0); homePage.BackgroundTransparency=1; homePage.Visible=true; homePage.ZIndex=2; homePage.Parent=scrollContainer
+local settingsPage=Instance.new("Frame"); settingsPage.Size=UDim2.new(1,0,1,0); settingsPage.BackgroundTransparency=1; settingsPage.Visible=false; settingsPage.ZIndex=2; settingsPage.Parent=scrollContainer
+local particlesPage=Instance.new("Frame"); particlesPage.Size=UDim2.new(1,0,1,0); particlesPage.BackgroundTransparency=1; particlesPage.Visible=false; particlesPage.ZIndex=2; particlesPage.Parent=scrollContainer
+
+tabFrames[1]=homePage
+for i=2,#categories-2 do tabFrames[i]=makeGridPage() end
+tabFrames[#categories-1]=particlesPage
+tabFrames[#categories]=settingsPage
+
+for i,cat in ipairs(categories) do
+	local tb=Instance.new("TextButton"); tb.Size=UDim2.new(0,72,0,28); tb.BackgroundColor3=Color3.fromRGB(26,20,9); tb.Text=cat.name; tb.TextColor3=Color3.fromRGB(140,105,30); tb.TextSize=9; tb.Font=Enum.Font.GothamBold; tb.BorderSizePixel=0; tb.AutoButtonColor=false; tb.ZIndex=4; tb.Parent=tabBarFrame
+	Instance.new("UICorner",tb).CornerRadius=UDim.new(0,5)
+	tabButtons[i]=tb
+	tb.MouseButton1Click:Connect(function()
+		for j,f in ipairs(tabFrames) do f.Visible=(j==i) end
+		for j,b in ipairs(tabButtons) do
+			b.BackgroundColor3=j==i and categories[j].color or Color3.fromRGB(26,20,9)
+			b.TextColor3=j==i and Color3.fromRGB(12,10,6) or Color3.fromRGB(140,105,30)
+		end
+	end)
+end
+tabButtons[1].BackgroundColor3=categories[1].color; tabButtons[1].TextColor3=Color3.fromRGB(12,10,6)
+
+-- === MAKE BUTTON ===
+local function makeButton(parent,text,color,callback)
+	local btn=Instance.new("TextButton"); btn.Size=UDim2.new(0,165,0,50); btn.BackgroundColor3=color; btn.Text=text; btn.TextColor3=Color3.fromRGB(235,215,165); btn.TextSize=10; btn.Font=Enum.Font.GothamBold; btn.BorderSizePixel=0; btn.AutoButtonColor=false; btn.TextWrapped=true; btn.ZIndex=3; btn.Parent=parent
+	Instance.new("UICorner",btn).CornerRadius=UDim.new(0,8)
+	local sk=Instance.new("UIStroke"); sk.Color=Color3.new(math.clamp(color.R+0.08,0,1),math.clamp(color.G+0.05,0,1),math.clamp(color.B+0.02,0,1)); sk.Thickness=1; sk.Parent=btn
+	local hc=Color3.new(math.clamp(color.R+0.09,0,1),math.clamp(color.G+0.06,0,1),math.clamp(color.B+0.03,0,1))
+	btn.MouseEnter:Connect(function() TweenService:Create(btn,TweenInfo.new(0.1),{BackgroundColor3=hc}):Play() end)
+	btn.MouseLeave:Connect(function() TweenService:Create(btn,TweenInfo.new(0.1),{BackgroundColor3=color}):Play() end)
+	btn.MouseButton1Click:Connect(function()
+		TweenService:Create(btn,TweenInfo.new(0.07),{BackgroundColor3=Color3.fromRGB(200,145,30)}):Play()
+		task.delay(0.14,function() TweenService:Create(btn,TweenInfo.new(0.1),{BackgroundColor3=color}):Play() end)
+		pcall(callback)
+	end)
+	return btn
+end
+
+local c1=Color3.fromRGB(46,35,10)
+local c2=Color3.fromRGB(14,32,56)
+local c3=Color3.fromRGB(56,14,14)
+local c4=Color3.fromRGB(14,46,22)
+local c5=Color3.fromRGB(46,14,54)
+local c6=Color3.fromRGB(54,32,8)
+local c7=Color3.fromRGB(54,18,34)
+local c8=Color3.fromRGB(24,24,24)
+local c9=Color3.fromRGB(54,46,10)
+local c10=Color3.fromRGB(14,38,46)
+local c11=Color3.fromRGB(18,46,18)
+local c12=Color3.fromRGB(46,18,18)
+local c13=Color3.fromRGB(30,22,44)
+
+-- === HOME PAGE ===
+local leftPanel=Instance.new("Frame"); leftPanel.Size=UDim2.new(0,238,1,-10); leftPanel.Position=UDim2.new(0,8,0,5); leftPanel.BackgroundColor3=Color3.fromRGB(18,14,7); leftPanel.BorderSizePixel=0; leftPanel.ZIndex=3; leftPanel.Parent=homePage
+Instance.new("UICorner",leftPanel).CornerRadius=UDim.new(0,12)
+local lpS=Instance.new("UIStroke"); lpS.Color=Color3.fromRGB(180,130,30); lpS.Thickness=1; lpS.Parent=leftPanel
+
+local wlLbl=Instance.new("TextLabel"); wlLbl.Size=UDim2.new(1,-10,0,34); wlLbl.Position=UDim2.new(0,5,0,8); wlLbl.BackgroundTransparency=1; wlLbl.Text="Welcome, "..player.Name.."!"; wlLbl.TextColor3=Color3.fromRGB(230,180,50); wlLbl.TextSize=14; wlLbl.Font=Enum.Font.GothamBold; wlLbl.TextXAlignment=Enum.TextXAlignment.Center; wlLbl.TextWrapped=true; wlLbl.ZIndex=4; wlLbl.Parent=leftPanel
+local slLbl=Instance.new("TextLabel"); slLbl.Size=UDim2.new(1,0,0,16); slLbl.Position=UDim2.new(0,0,0,42); slLbl.BackgroundTransparency=1; slLbl.Text="GoatSploit v4.0  |  Key Verified"; slLbl.TextColor3=Color3.fromRGB(120,90,25); slLbl.TextSize=10; slLbl.Font=Enum.Font.Gotham; slLbl.TextXAlignment=Enum.TextXAlignment.Center; slLbl.ZIndex=4; slLbl.Parent=leftPanel
+
+local vpFrame=Instance.new("ViewportFrame"); vpFrame.Size=UDim2.new(1,-20,0,218); vpFrame.Position=UDim2.new(0,10,0,62); vpFrame.BackgroundColor3=Color3.fromRGB(8,6,3); vpFrame.BorderSizePixel=0; vpFrame.LightColor=Color3.fromRGB(255,220,150); vpFrame.LightDirection=Vector3.new(-1,-2,-1); vpFrame.ZIndex=4; vpFrame.Parent=leftPanel
+Instance.new("UICorner",vpFrame).CornerRadius=UDim.new(0,9)
+local vpCam=Instance.new("Camera"); vpCam.Parent=vpFrame; vpFrame.CurrentCamera=vpCam
+local vpAngle=0
+RunService.Heartbeat:Connect(function(dt)
+	vpAngle=vpAngle+dt*0.55
+	vpCam.CFrame=CFrame.new(Vector3.new(3*math.sin(vpAngle),4,3*math.cos(vpAngle)+3),Vector3.new(0,3,0))
+end)
+task.spawn(function()
+	pcall(function()
+		local desc=Players:GetHumanoidDescriptionFromUserId(player.UserId)
+		local model=Players:CreateHumanoidModelFromDescription(desc,Enum.HumanoidRigType.R15)
+		model.PrimaryPart=model:FindFirstChild("HumanoidRootPart")
+		if model.PrimaryPart then model:SetPrimaryPartCFrame(CFrame.new(0,0,0)) end
+		model.Parent=vpFrame
+		pcall(function()
+			local anim=Instance.new("Animation"); anim.AnimationId="rbxassetid://507770818"
+			local hum=model:FindFirstChildOfClass("Humanoid"); if hum then hum:LoadAnimation(anim):Play() end
+		end)
+	end)
+end)
+
+local statsF=Instance.new("Frame"); statsF.Size=UDim2.new(1,-20,0,50); statsF.Position=UDim2.new(0,10,0,286); statsF.BackgroundColor3=Color3.fromRGB(24,18,6); statsF.BorderSizePixel=0; statsF.ZIndex=4; statsF.Parent=leftPanel
+Instance.new("UICorner",statsF).CornerRadius=UDim.new(0,7)
+local sfL=Instance.new("TextLabel"); sfL.Size=UDim2.new(1,-8,1,-8); sfL.Position=UDim2.new(0,4,0,4); sfL.BackgroundTransparency=1; sfL.Text=player.Name.."  |  ID: "..tostring(player.UserId).."\nGoatSploit v4.0  |  Ping: Loading..."; sfL.TextColor3=Color3.fromRGB(160,120,50); sfL.TextSize=10; sfL.Font=Enum.Font.Gotham; sfL.TextXAlignment=Enum.TextXAlignment.Left; sfL.TextWrapped=true; sfL.ZIndex=4; sfL.Parent=statsF
+
+local apiF=Instance.new("Frame"); apiF.Size=UDim2.new(1,-20,0,44); apiF.Position=UDim2.new(0,10,0,342); apiF.BackgroundColor3=Color3.fromRGB(24,18,6); apiF.BorderSizePixel=0; apiF.ZIndex=4; apiF.Parent=leftPanel
+Instance.new("UICorner",apiF).CornerRadius=UDim.new(0,7)
+local apiTL=Instance.new("TextLabel"); apiTL.Size=UDim2.new(1,0,0,20); apiTL.Position=UDim2.new(0,0,0,3); apiTL.BackgroundTransparency=1; apiTL.Text="API Status"; apiTL.TextColor3=Color3.fromRGB(140,105,35); apiTL.TextSize=10; apiTL.Font=Enum.Font.GothamBold; apiTL.TextXAlignment=Enum.TextXAlignment.Center; apiTL.ZIndex=4; apiTL.Parent=apiF
+local apiStatusL=Instance.new("TextLabel"); apiStatusL.Size=UDim2.new(1,0,0,20); apiStatusL.Position=UDim2.new(0,0,0,22); apiStatusL.BackgroundTransparency=1; apiStatusL.Text="Checking..."; apiStatusL.TextColor3=Color3.fromRGB(200,200,200); apiStatusL.TextSize=12; apiStatusL.Font=Enum.Font.GothamBold; apiStatusL.TextXAlignment=Enum.TextXAlignment.Center; apiStatusL.ZIndex=4; apiStatusL.Parent=apiF
+
+local apiStatuses={
+	{symbol="🟢", label="Operational", color=Color3.fromRGB(80,220,100)},
+	{symbol="🟡", label="Under Maintenance", color=Color3.fromRGB(220,180,40)},
+	{symbol="🔴", label="API Down", color=Color3.fromRGB(220,60,60)},
+	{symbol="⚫", label="Discontinued", color=Color3.fromRGB(120,120,120)},
+}
+task.spawn(function()
+	task.wait(3)
+	local idx=math.random(1,4)
+	local s=apiStatuses[idx]
+	apiStatusL.Text=s.symbol.."  "..s.label
+	apiStatusL.TextColor3=s.color
+end)
+
+local rightPanel=Instance.new("Frame"); rightPanel.Size=UDim2.new(1,-260,1,-10); rightPanel.Position=UDim2.new(0,254,0,5); rightPanel.BackgroundColor3=Color3.fromRGB(18,14,7); rightPanel.BorderSizePixel=0; rightPanel.ZIndex=3; rightPanel.Parent=homePage
+Instance.new("UICorner",rightPanel).CornerRadius=UDim.new(0,12)
+local rpS=Instance.new("UIStroke"); rpS.Color=Color3.fromRGB(180,130,30); rpS.Thickness=1; rpS.Parent=rightPanel
+
+local pTitle=Instance.new("TextLabel"); pTitle.Size=UDim2.new(1,-16,0,32); pTitle.Position=UDim2.new(0,8,0,5); pTitle.BackgroundTransparency=1; pTitle.Text="PATCH NOTES  -  v4.0"; pTitle.TextColor3=Color3.fromRGB(230,180,50); pTitle.TextSize=14; pTitle.Font=Enum.Font.GothamBold; pTitle.TextXAlignment=Enum.TextXAlignment.Left; pTitle.ZIndex=4; pTitle.Parent=rightPanel
+local pdiv=Instance.new("Frame"); pdiv.Size=UDim2.new(1,-16,0,1); pdiv.Position=UDim2.new(0,8,0,39); pdiv.BackgroundColor3=Color3.fromRGB(180,130,30); pdiv.BorderSizePixel=0; pdiv.ZIndex=4; pdiv.Parent=rightPanel
+local pScroll=Instance.new("ScrollingFrame"); pScroll.Size=UDim2.new(1,-16,1,-46); pScroll.Position=UDim2.new(0,8,0,43); pScroll.BackgroundTransparency=1; pScroll.ScrollBarThickness=3; pScroll.ScrollBarImageColor3=Color3.fromRGB(180,130,30); pScroll.BorderSizePixel=0; pScroll.CanvasSize=UDim2.new(0,0,3,0); pScroll.ZIndex=4; pScroll.Parent=rightPanel
+local pLL=Instance.new("UIListLayout"); pLL.Padding=UDim.new(0,3); pLL.SortOrder=Enum.SortOrder.LayoutOrder; pLL.Parent=pScroll
+local pLP=Instance.new("UIPadding"); pLP.PaddingTop=UDim.new(0,3); pLP.PaddingLeft=UDim.new(0,2); pLP.Parent=pScroll
+
+local function pSection(t,col)
+	local f=Instance.new("Frame"); f.Size=UDim2.new(1,0,0,22); f.BackgroundColor3=Color3.fromRGB(30,23,9); f.BorderSizePixel=0; f.ZIndex=5; f.Parent=pScroll; Instance.new("UICorner",f).CornerRadius=UDim.new(0,4)
+	local l=Instance.new("TextLabel"); l.Size=UDim2.new(1,-8,1,0); l.Position=UDim2.new(0,8,0,0); l.BackgroundTransparency=1; l.Text=t; l.TextColor3=col or Color3.fromRGB(230,180,50); l.TextSize=11; l.Font=Enum.Font.GothamBold; l.TextXAlignment=Enum.TextXAlignment.Left; l.ZIndex=5; l.Parent=f
+end
+local function pEntry(t)
+	local f=Instance.new("Frame"); f.Size=UDim2.new(1,0,0,20); f.BackgroundTransparency=1; f.BorderSizePixel=0; f.ZIndex=5; f.Parent=pScroll
+	local l=Instance.new("TextLabel"); l.Size=UDim2.new(1,-10,1,0); l.Position=UDim2.new(0,10,0,0); l.BackgroundTransparency=1; l.Text=t; l.TextColor3=Color3.fromRGB(170,140,85); l.TextSize=10; l.Font=Enum.Font.Gotham; l.TextXAlignment=Enum.TextXAlignment.Left; l.TextWrapped=true; l.ZIndex=5; l.Parent=f
+end
+
+pSection("v4.0  -  The Everything Update",Color3.fromRGB(230,180,50))
+pEntry("+ Loading screen (10-15s) with fun facts every 5s")
+pEntry("+ 15 categories: Powers, Speed, Combat, World, Chaos, Visuals, Spy, Trolling, Builds, Audio, Fun, Misc, Particles, Settings")
+pEntry("+ Particles tab: Spiral, Constellation, Wave, Snow, Matrix effects")
+pEntry("+ Announcement system in Powers: broadcast to all players")
+pEntry("+ API Status indicator on home screen")
+pEntry("+ Server-visible status board above head")
+pEntry("+ Improved UI: gradients, glows, refined layout")
+pEntry("+ 50+ new buttons across new categories")
+pEntry("+ Keybinds: RightShift=GUI, F=Fly, G=Aimbot")
+pSection("v3.0  -  The Big Update",Color3.fromRGB(180,130,30))
+pEntry("+ Key system with G04T, clipboard Get Key button")
+pEntry("+ ESP, Aimbot, Godmode, Freeze, Ghost mode")
+pEntry("+ Settings: 6 themes, 3 GUI sizes, opacity")
+pSection("v2.0  -  The Farmer Update",Color3.fromRGB(120,90,20))
+pEntry("+ Farmer Boss: float + tractors + title billboard")
+pEntry("+ Home tab avatar viewport, patch notes")
+pSection("v1.0  -  Initial Release",Color3.fromRGB(80,200,120))
+pEntry("+ 56 buttons: fly, infinite jump, big mode, gears, world controls")
+
+-- === POWERS TAB (tab 2) ===
+local flyToggle=false
+makeButton(tabFrames[2],"FLY\nToggle Flying",c1,function() flyToggle=not flyToggle; if flyToggle then enableFly() else disableFly() end end)
+makeButton(tabFrames[2],"RANDOM GEAR\nRandom Tool",c1,function() giveRandomGear() end)
+makeButton(tabFrames[2],"INF JUMP\nToggle",c1,function() if infiniteJumpEnabled then disableInfiniteJump() else enableInfiniteJump() end end)
+makeButton(tabFrames[2],"MEGA GOAT\nGrow x5",c1,function() if bigEnabled then makeNormal() else makeBig() end end)
+makeButton(tabFrames[2],"GOAT BLADE\nGive Sword",c1,function() swordGiven=false; giveSword() end)
+makeButton(tabFrames[2],"MESH RAIN\nSkybox + Toggle",c1,function() toggleMeshRain() end)
+makeButton(tabFrames[2],"ALL GEARS\nGet All",c1,function() giveAllGears() end)
+makeButton(tabFrames[2],"FULL HEAL\nRestore HP",c1,function() fullHeal() end)
+makeButton(tabFrames[2],"FARMER BOSS\nToggle Boss",Color3.fromRGB(101,67,33),function() if farmerActive then disableFarmerBoss() else enableFarmerBoss() end end)
+makeButton(tabFrames[2],"GOAT HORROR\nSky + Audio",Color3.fromRGB(80,10,10),function()
+	if chaosActive then chaosActive=false; if chaosSound then chaosSound:Stop(); chaosSound:Destroy(); chaosSound=nil end
+		local sky=Lighting:FindFirstChildOfClass("Sky"); if sky then sky:Destroy() end
+	else chaosActive=true; changeSkybox("92242952792187")
+		chaosSound=Instance.new("Sound"); chaosSound.SoundId="rbxassetid://74483181695753"; chaosSound.Volume=10; chaosSound.Looped=true; chaosSound.RollOffMaxDistance=1000000; chaosSound.RollOffMinDistance=1000000; chaosSound.Parent=workspace; chaosSound:Play()
+	end
+end)
+makeButton(tabFrames[2],"TELEPORT\nGo to Spawn",c1,function() teleportToSpawn() end)
+makeButton(tabFrames[2],"SPIN\nSpin 3 Seconds",c1,function() spinCharacter() end)
+makeButton(tabFrames[2],"GODMODE\nLock Max HP",Color3.fromRGB(180,140,20),function()
+	if godmodeConn then godmodeConn:Disconnect(); godmodeConn=nil; return end
+	godmodeConn=RunService.Heartbeat:Connect(function() if humanoid and humanoid.Health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end end)
+end)
+
+-- Announce system
+local announceBox=Instance.new("TextBox"); announceBox.Size=UDim2.new(0,330,0,38); announceBox.BackgroundColor3=Color3.fromRGB(20,16,8); announceBox.BorderSizePixel=0; announceBox.Text=""; announceBox.PlaceholderText="Type announcement..."; announceBox.TextColor3=Color3.fromRGB(230,180,50); announceBox.PlaceholderColor3=Color3.fromRGB(90,70,25); announceBox.TextSize=12; announceBox.Font=Enum.Font.Gotham; announceBox.ClearTextOnFocus=false; announceBox.ZIndex=3; announceBox.Parent=tabFrames[2]
+Instance.new("UICorner",announceBox).CornerRadius=UDim.new(0,8); local abS=Instance.new("UIStroke"); abS.Color=Color3.fromRGB(180,130,30); abS.Thickness=1; abS.Parent=announceBox
+
+makeButton(tabFrames[2],"ANNOUNCE\nBroadcast to All",Color3.fromRGB(30,70,30),function()
+	local msg=announceBox.Text
+	if msg=="" then return end
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			local head=p.Character:FindFirstChild("Head")
+			local hr=p.Character:FindFirstChild("HumanoidRootPart")
+			if head or hr then
+				pcall(function() Chat:Chat(head or hr,"[ANNOUNCEMENT] "..msg,Enum.ChatColor.Red) end)
+			end
+		end
+	end
+	local snd=Instance.new("Sound"); snd.SoundId="rbxassetid://6042053626"; snd.Volume=3; snd.RollOffMaxDistance=1000000; snd.RollOffMinDistance=1000000; snd.Parent=workspace; snd:Play()
+	task.delay(3,function() snd:Destroy() end)
+	local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,500,0,60); bb.StudsOffset=Vector3.new(0,20,0); bb.AlwaysOnTop=true; bb.Parent=rootPart
+	local bl=Instance.new("TextLabel"); bl.Size=UDim2.new(1,0,1,0); bl.BackgroundColor3=Color3.fromRGB(0,0,0); bl.BackgroundTransparency=0.3; bl.TextColor3=Color3.fromRGB(255,80,80); bl.TextSize=18; bl.Font=Enum.Font.GothamBold; bl.Text="[ANNOUNCEMENT] "..msg; bl.TextWrapped=true; bl.Parent=bb
+	Instance.new("UICorner",bl).CornerRadius=UDim.new(0,6)
+	task.delay(5,function() bb:Destroy() end)
+	announceBox.Text=""
+end)
+
+-- === SPEED TAB (tab 3) ===
+makeButton(tabFrames[3],"SPEED x2\nWalkSpeed 32",c2,function() setWalkSpeed(32) end)
+makeButton(tabFrames[3],"SPEED x4\nWalkSpeed 64",c2,function() setWalkSpeed(64) end)
+makeButton(tabFrames[3],"SPEED x10\nWalkSpeed 160",c2,function() setWalkSpeed(160) end)
+makeButton(tabFrames[3],"HYPER\nWalkSpeed 400",c2,function() setWalkSpeed(400) end)
+makeButton(tabFrames[3],"RESET SPEED\nWalkSpeed 16",c2,function() setWalkSpeed(16) end)
+makeButton(tabFrames[3],"SLOW\nWalkSpeed 4",c2,function() setWalkSpeed(4) end)
+makeButton(tabFrames[3],"CRAWL\nWalkSpeed 1",c2,function() setWalkSpeed(1) end)
+makeButton(tabFrames[3],"SUPER JUMP\nPower 200",c2,function() setJumpPower(200) end)
+makeButton(tabFrames[3],"MEGA JUMP\nPower 500",c2,function() setJumpPower(500) end)
+makeButton(tabFrames[3],"RESET JUMP\nPower 50",c2,function() setJumpPower(50) end)
+makeButton(tabFrames[3],"LOW GRAV\nGravity 5",c2,function() setGravity(5) end)
+makeButton(tabFrames[3],"ZERO GRAV\nGravity 0",c2,function() setGravity(0) end)
+makeButton(tabFrames[3],"NORMAL GRAV\nGravity 196",c2,function() setGravity(196.2) end)
+makeButton(tabFrames[3],"HIGH GRAV\nGravity 400",c2,function() setGravity(400) end)
+makeButton(tabFrames[3],"NO CLIP\nToggle",c2,function() if noclipConn then disableNoclip() else enableNoclip() end end)
+makeButton(tabFrames[3],"FLING\nLaunch Into Air",c2,function() flingPlayer() end)
+makeButton(tabFrames[3],"ROCKET\nLaunch Up",c2,function() getCharParts(); local bv=Instance.new("BodyVelocity"); bv.Velocity=Vector3.new(0,600,0); bv.MaxForce=Vector3.new(0,1e8,0); bv.Parent=rootPart; task.delay(0.4,function() bv:Destroy() end) end)
+makeButton(tabFrames[3],"DASH\nForward Dash",c2,function() getCharParts(); local bv=Instance.new("BodyVelocity"); bv.Velocity=workspace.CurrentCamera.CFrame.LookVector*250; bv.MaxForce=Vector3.new(1e8,0,1e8); bv.Parent=rootPart; task.delay(0.3,function() bv:Destroy() end) end)
+makeButton(tabFrames[3],"BACK DASH\nBack Dash",c2,function() getCharParts(); local bv=Instance.new("BodyVelocity"); bv.Velocity=-workspace.CurrentCamera.CFrame.LookVector*250; bv.MaxForce=Vector3.new(1e8,0,1e8); bv.Parent=rootPart; task.delay(0.3,function() bv:Destroy() end) end)
+makeButton(tabFrames[3],"AUTO JUMP\nJump 10x",c2,function() getCharParts(); for i=1,10 do task.wait(0.35); humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+
+-- === COMBAT TAB (tab 4) ===
+makeButton(tabFrames[4],"KILL SELF\nInstant Death",c3,function() killSelf() end)
+makeButton(tabFrames[4],"SWORD\nGoatBlade",c3,function() swordGiven=false; giveSword() end)
+makeButton(tabFrames[4],"AIMBOT\nToggle Lock",Color3.fromRGB(80,10,10),function() if aimbotEnabled then disableAimbot() else enableAimbot() end end)
+makeButton(tabFrames[4],"EXPLODE\nBlast Self",c3,function() getCharParts(); local e=Instance.new("Explosion"); e.Position=rootPart.Position; e.BlastRadius=12; e.BlastPressure=6e5; e.ExplosionType=Enum.ExplosionType.NoCraters; e.Parent=workspace end)
+makeButton(tabFrames[4],"EXPLODE ALL\nBlast All",c3,function()
+	for _,p in ipairs(Players:GetPlayers()) do if p.Character then local hr=p.Character:FindFirstChild("HumanoidRootPart"); if hr then local e=Instance.new("Explosion"); e.Position=hr.Position; e.BlastRadius=8; e.BlastPressure=4e5; e.ExplosionType=Enum.ExplosionType.NoCraters; e.Parent=workspace end end end
+end)
+makeButton(tabFrames[4],"FIRE SELF\nSet on Fire",c3,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then Instance.new("Fire").Parent=p end end end)
+makeButton(tabFrames[4],"REMOVE FIRE\nExtinguish",c3,function() for _,p in ipairs(character:GetDescendants()) do for _,fx in ipairs(p:GetChildren()) do if fx:IsA("Fire") then fx:Destroy() end end end end)
+makeButton(tabFrames[4],"SPARKLES\nAdd Sparkles",c3,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then Instance.new("Sparkles").Parent=p end end end)
+makeButton(tabFrames[4],"REMOVE FX\nClear All FX",c3,function() for _,p in ipairs(character:GetDescendants()) do for _,fx in ipairs(p:GetChildren()) do if fx:IsA("Fire") or fx:IsA("Sparkles") or fx:IsA("Smoke") then fx:Destroy() end end end end)
+makeButton(tabFrames[4],"GEAR #1",c3,function() local t=game:GetObjects("rbxassetid://1368140"); if t and t[1] then t[1].Parent=player.Backpack end end)
+makeButton(tabFrames[4],"GEAR #2",c3,function() local t=game:GetObjects("rbxassetid://11838238"); if t and t[1] then t[1].Parent=player.Backpack end end)
+makeButton(tabFrames[4],"GEAR #3",c3,function() local t=game:GetObjects("rbxassetid://18824203"); if t and t[1] then t[1].Parent=player.Backpack end end)
+makeButton(tabFrames[4],"GEAR #4",c3,function() local t=game:GetObjects("rbxassetid://21070004"); if t and t[1] then t[1].Parent=player.Backpack end end)
+makeButton(tabFrames[4],"GEAR #5",c3,function() local t=game:GetObjects("rbxassetid://46011246"); if t and t[1] then t[1].Parent=player.Backpack end end)
+makeButton(tabFrames[4],"GODMODE\nLock Max HP",Color3.fromRGB(180,140,20),function() if godmodeConn then godmodeConn:Disconnect(); godmodeConn=nil; return end; godmodeConn=RunService.Heartbeat:Connect(function() if humanoid and humanoid.Health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end end) end)
+makeButton(tabFrames[4],"FREEZE\nAnchor Self",c3,function() getCharParts(); rootPart.Anchored=not rootPart.Anchored end)
+
+local dontClickActive2=false
+makeButton(tabFrames[4],"DONT CLICK\nDanger Zone",Color3.fromRGB(160,10,10),function()
+	if dontClickActive2 then return end; dontClickActive2=true; getCharParts()
+	local cg=Instance.new("ScreenGui"); cg.Name="ChokeEffect"; cg.ResetOnSpawn=false; cg.IgnoreGuiInset=true; cg.Parent=player.PlayerGui
+	local cc=Instance.new("ColorCorrectionEffect"); cc.Enabled=true; cc.Contrast=0; cc.Saturation=0; cc.Brightness=0; cc.Parent=Lighting
+	local vig=Instance.new("Frame"); vig.Size=UDim2.new(1,0,1,0); vig.BackgroundColor3=Color3.fromRGB(0,0,0); vig.BackgroundTransparency=1; vig.BorderSizePixel=0; vig.ZIndex=10; vig.Parent=cg
+	local wl=Instance.new("TextLabel"); wl.Size=UDim2.new(1,0,0,80); wl.Position=UDim2.new(0,0,0.5,-40); wl.BackgroundTransparency=1; wl.Text=""; wl.TextColor3=Color3.fromRGB(255,0,0); wl.TextSize=36; wl.Font=Enum.Font.GothamBold; wl.TextXAlignment=Enum.TextXAlignment.Center; wl.TextStrokeTransparency=0; wl.ZIndex=20; wl.Parent=cg
+	local ip=Instance.new("Part"); ip.Name="TheEntity"; ip.Size=Vector3.new(120,120,0.05); ip.Anchored=true; ip.CanCollide=false; ip.CastShadow=false; ip.Transparency=1; ip.Parent=workspace
+	for _,face in ipairs({Enum.NormalId.Front,Enum.NormalId.Back}) do
+		local sg=Instance.new("SurfaceGui"); sg.Face=face; sg.SizingMode=Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize=Vector2.new(512,512); sg.AlwaysOnTop=true; sg.LightInfluence=0; sg.Parent=ip
+		local il=Instance.new("ImageLabel"); il.Size=UDim2.new(1,0,1,0); il.BackgroundTransparency=1; il.Image="rbxassetid://6960339913"; il.ScaleType=Enum.ScaleType.Fit; il.Parent=sg
+	end
+	local esnd=Instance.new("Sound"); esnd.Volume=0; esnd.Looped=true; esnd.RollOffMaxDistance=1000000; esnd.RollOffMinDistance=1000000; esnd.SoundId="rbxassetid://74483181695753"; esnd.Parent=ip; esnd:Play()
+	local cam=workspace.CurrentCamera; local lv=cam.CFrame.LookVector; local sd=-Vector3.new(lv.X,0,lv.Z)
+	if sd.Magnitude<0.01 then sd=Vector3.new(0,0,1) end; sd=sd.Unit
+	ip.CFrame=CFrame.new(rootPart.Position+sd*800+Vector3.new(0,60,0),rootPart.Position+Vector3.new(0,10,0))
+	local chaseActive=true; local elapsed=0
+	local chaseConn; chaseConn=RunService.Heartbeat:Connect(function(dt)
+		if not chaseActive then return end; elapsed=elapsed+dt; getCharParts()
+		local tp=rootPart.Position+Vector3.new(0,10,0); local tt=tp-ip.Position; local dist=tt.Magnitude
+		if dist>1 then local np=ip.Position+tt.Unit*math.min((humanoid.WalkSpeed+4)*dt,dist); ip.CFrame=CFrame.new(np,rootPart.Position+Vector3.new(0,10,0)) end
+		local cl=math.clamp(1-(dist/800),0,1)
+		cc.Contrast=cl*4; cc.Saturation=-cl*0.9; cc.Brightness=math.sin(elapsed*10)*cl*0.2
+		pcall(function() esnd.Volume=cl*8 end)
+		vig.BackgroundTransparency=math.clamp(1-cl*0.85,0,1)
+		local smag=cl*cl*18
+		if smag>0.05 then local cf=workspace.CurrentCamera.CFrame; workspace.CurrentCamera.CFrame=cf*CFrame.new((math.random()-0.5)*2*smag,(math.random()-0.5)*2*smag,0)*CFrame.Angles(math.rad((math.random()-0.5)*smag*0.8),math.rad((math.random()-0.5)*smag*0.4),0) end
+		if cl>0.25 then wl.Text=math.sin(elapsed*22)>0 and "IT IS COMING" or "YOU SHOULD HAVE KNOWN"; wl.TextColor3=Color3.fromRGB(255,math.random(0,20),math.random(0,20)); wl.TextSize=28+cl*14 end
+		if dist<8 then chaseActive=false; chaseConn:Disconnect(); wl.Text="YOU SHOULD'VE KNOWN WE'D RETURN"; wl.TextSize=32; cc.Contrast=10; cc.Brightness=-1; TweenService:Create(vig,TweenInfo.new(1.2),{BackgroundTransparency=0}):Play(); task.delay(2,function() player:Kick("YOU SHOULD'VE KNOWN WE'D RETURN") end) end
+	end)
+end)
+
+-- === WORLD TAB (tab 5) ===
+makeButton(tabFrames[5],"SET DAY\n12:00",c4,function() setTimeOfDay("12:00:00") end)
+makeButton(tabFrames[5],"SET NIGHT\n00:00",c4,function() setTimeOfDay("00:00:00") end)
+makeButton(tabFrames[5],"SUNRISE\n06:00",c4,function() setTimeOfDay("06:00:00") end)
+makeButton(tabFrames[5],"SUNSET\n18:00",c4,function() setTimeOfDay("18:00:00") end)
+makeButton(tabFrames[5],"MAX BRIGHT",c4,function() setBrightness(10) end)
+makeButton(tabFrames[5],"DARK MODE",c4,function() setBrightness(0) end)
+makeButton(tabFrames[5],"ADD FOG",c4,function() setFog(0,200) end)
+makeButton(tabFrames[5],"CLEAR FOG",c4,function() removeFog() end)
+makeButton(tabFrames[5],"BLUE AMBIENT",c4,function() setAmbient(40,80,180) end)
+makeButton(tabFrames[5],"GOLDEN HOUR",c4,function() setAmbient(200,120,40) end)
+makeButton(tabFrames[5],"GREEN TINT",c4,function() setAmbient(40,180,80) end)
+makeButton(tabFrames[5],"RESET AMBIENT",c4,function() setAmbient(70,70,70) end)
+makeButton(tabFrames[5],"GOAT SKY",c4,function() changeSkybox("75015336400516") end)
+makeButton(tabFrames[5],"RED TINT",c4,function() setAmbient(180,40,40) end)
+makeButton(tabFrames[5],"MIDNIGHT BLUE",c4,function() setAmbient(20,30,100); setTimeOfDay("00:00:00") end)
+makeButton(tabFrames[5],"STORM LOOK",c4,function() setAmbient(60,60,80); setFog(0,300); setBrightness(0.3) end)
+
+-- === CHAOS TAB (tab 6) ===
+makeButton(tabFrames[6],"SPIN\n3 Seconds",c5,function() spinCharacter() end)
+makeButton(tabFrames[6],"MEGA FLING\nLaunch Up",c5,function() getCharParts(); local bv=Instance.new("BodyVelocity"); bv.Velocity=Vector3.new(0,2500,0); bv.MaxForce=Vector3.new(1e8,1e8,1e8); bv.Parent=rootPart; task.delay(0.2,function() bv:Destroy() end) end)
+makeButton(tabFrames[6],"CHAT: BAAAH",c5,function() chatMessage("BAAAH!") end)
+makeButton(tabFrames[6],"CHAT: GOAT",c5,function() chatMessage("I am the ultimate GOAT") end)
+makeButton(tabFrames[6],"CHAT: FEAR",c5,function() chatMessage("GoatSploit loaded. Fear the herd.") end)
+makeButton(tabFrames[6],"SHAKE CAM\n3 Seconds",c5,function() local cam=workspace.CurrentCamera; local o=cam.CFrame; for i=1,30 do task.wait(0.05); cam.CFrame=o*CFrame.new(math.random(-3,3),math.random(-3,3),0) end; cam.CFrame=o end)
+makeButton(tabFrames[6],"TINY MODE\nShrink",c5,function() getCharParts(); humanoid.BodyDepthScale.Value=0.3; humanoid.BodyHeightScale.Value=0.3; humanoid.BodyWidthScale.Value=0.3; humanoid.HeadScale.Value=0.3 end)
+makeButton(tabFrames[6],"NORMAL SIZE\nReset",c5,function() getCharParts(); humanoid.BodyDepthScale.Value=1; humanoid.BodyHeightScale.Value=1; humanoid.BodyWidthScale.Value=1; humanoid.HeadScale.Value=1 end)
+makeButton(tabFrames[6],"BAA SOUND\nPlay Noise",c5,function() local s=Instance.new("Sound"); s.SoundId="rbxassetid://135435489"; s.Volume=10; s.RollOffMaxDistance=1000000; s.RollOffMinDistance=1000000; s.Parent=workspace; s:Play(); task.delay(3,function() s:Destroy() end) end)
+makeButton(tabFrames[6],"RANDOM TP\nTeleport",c5,function() getCharParts(); rootPart.CFrame=CFrame.new(math.random(-500,500),60,math.random(-500,500)) end)
+makeButton(tabFrames[6],"RAIN PARTS\nDrop Parts",c5,function()
+	for i=1,25 do task.delay(i*0.12,function() getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(math.random(2,7),math.random(2,7),math.random(2,7)); p.Color=Color3.fromHSV(math.random(),1,1); p.Material=Enum.Material.Neon; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(math.random(-25,25),70,math.random(-25,25))); p.Parent=workspace; task.delay(10,function() p:Destroy() end) end) end
+end)
+makeButton(tabFrames[6],"LOOP JUMP\nJump 10x",c5,function() getCharParts(); for i=1,10 do task.wait(0.35); humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+
+-- === VISUALS TAB (tab 7) ===
+makeButton(tabFrames[7],"INVISIBLE",c6,function() makeInvisible() end)
+makeButton(tabFrames[7],"VISIBLE",c6,function() makeVisible() end)
+makeButton(tabFrames[7],"COLOR RED",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("Bright red") end end end)
+makeButton(tabFrames[7],"COLOR BLUE",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("Bright blue") end end end)
+makeButton(tabFrames[7],"COLOR GOLD",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("Bright yellow") end end end)
+makeButton(tabFrames[7],"COLOR GREEN",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("Bright green") end end end)
+makeButton(tabFrames[7],"COLOR BLACK",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("Black") end end end)
+makeButton(tabFrames[7],"COLOR WHITE",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor=BrickColor.new("White") end end end)
+makeButton(tabFrames[7],"RAINBOW\nColor Cycle",c6,function()
+	if rainbowConn then rainbowConn:Disconnect(); rainbowConn=nil; return end
+	rainbowConn=RunService.Heartbeat:Connect(function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Color=Color3.fromHSV(tick()%1,1,1) end end end)
+end)
+makeButton(tabFrames[7],"NEON MAT",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Material=Enum.Material.Neon end end end)
+makeButton(tabFrames[7],"NORMAL MAT",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Material=Enum.Material.SmoothPlastic end end end)
+makeButton(tabFrames[7],"CRYSTAL\nGlass Look",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Material=Enum.Material.Glass; p.Transparency=0.4 end end end)
+makeButton(tabFrames[7],"FIRE BODY",c6,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then Instance.new("Fire").Parent=p end end end)
+makeButton(tabFrames[7],"TINY HEAD",c6,function() getCharParts(); humanoid.HeadScale.Value=0.2 end)
+makeButton(tabFrames[7],"BIG HEAD",c6,function() getCharParts(); humanoid.HeadScale.Value=5 end)
+makeButton(tabFrames[7],"LONG NECK",c6,function() getCharParts(); humanoid.BodyHeightScale.Value=3; humanoid.BodyWidthScale.Value=0.5 end)
+
+-- === SPY TAB (tab 8) ===
+makeButton(tabFrames[8],"ESP\nToggle Labels",c7,function() if espEnabled then disableESP() else enableESP() end end)
+makeButton(tabFrames[8],"AIMBOT\nToggle Lock",Color3.fromRGB(80,10,10),function() if aimbotEnabled then disableAimbot() else enableAimbot() end end)
+makeButton(tabFrames[8],"GODMODE\nLock HP",Color3.fromRGB(180,140,20),function() if godmodeConn then godmodeConn:Disconnect(); godmodeConn=nil; return end; godmodeConn=RunService.Heartbeat:Connect(function() if humanoid and humanoid.Health<humanoid.MaxHealth then humanoid.Health=humanoid.MaxHealth end end) end)
+makeButton(tabFrames[8],"FREEZE\nAnchor",c7,function() getCharParts(); rootPart.Anchored=not rootPart.Anchored end)
+makeButton(tabFrames[8],"GHOST\nNoclip+Invis",c7,function() enableNoclip(); makeInvisible() end)
+makeButton(tabFrames[8],"RESPAWN\nReload Char",c7,function() player:LoadCharacter() end)
+makeButton(tabFrames[8],"SPEED 999",c7,function() setWalkSpeed(999) end)
+makeButton(tabFrames[8],"COPY POS\nTo Clipboard",c7,function() getCharParts(); local p=rootPart.Position; pcall(function() setclipboard(math.floor(p.X)..","..math.floor(p.Y)..","..math.floor(p.Z)) end); chatMessage("Pos: "..math.floor(p.X)..","..math.floor(p.Y)..","..math.floor(p.Z)) end)
+makeButton(tabFrames[8],"ANTI AFK\nPrevent Kick",c7,function()
+	local vs=Instance.new("VirtualUser"); vs.Parent=game
+	Players.LocalPlayer.Idled:Connect(function() vs:CaptureController(); vs:ClickButton2(Vector2.new()) end)
+end)
+makeButton(tabFrames[8],"NOCLIP\nToggle",c7,function() if noclipConn then disableNoclip() else enableNoclip() end end)
+makeButton(tabFrames[8],"WATCH ALL\nHighlight All",c7,function()
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p~=player and p.Character then
+			local hl=Instance.new("SelectionBox"); hl.Adornee=p.Character; hl.Color3=Color3.fromRGB(255,80,80); hl.LineThickness=0.05; hl.SurfaceTransparency=0.7; hl.SurfaceColor3=Color3.fromRGB(255,80,80); hl.Parent=ScreenGui
+			task.delay(10,function() hl:Destroy() end)
+		end
+	end
+end)
+makeButton(tabFrames[8],"PLAYER COUNT\nChat Count",c7,function() chatMessage("Players: "..#Players:GetPlayers()) end)
+
+-- === TROLLING TAB (tab 9) ===
+makeButton(tabFrames[9],"CHAT SPAM\nSend Messages",c9,function()
+	local msgs={"BAAAH!","I AM THE GOAT","GoatSploit >:)","Fear the herd","Goat Mode ON"}
+	for i,m in ipairs(msgs) do task.delay(i*0.5,function() chatMessage(m) end) end
+end)
+makeButton(tabFrames[9],"DISCO FLOOR\nFlashing Tiles",c9,function()
+	getCharParts()
+	local cols={Color3.fromRGB(255,0,0),Color3.fromRGB(0,255,0),Color3.fromRGB(0,0,255),Color3.fromRGB(255,255,0),Color3.fromRGB(255,0,255),Color3.fromRGB(0,255,255)}
+	local tiles={}
+	for x=-4,4 do for z=-4,4 do local p=Instance.new("Part"); p.Size=Vector3.new(8,0.5,8); p.Anchored=true; p.CanCollide=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(x*8,-3,z*8)); p.Parent=workspace; table.insert(tiles,p) end end
+	local t2=0; local dc=RunService.Heartbeat:Connect(function(dt) t2=t2+dt; if t2>0.18 then t2=0; for _,p in ipairs(tiles) do p.Color=cols[math.random(1,#cols)] end end end)
+	task.delay(15,function() dc:Disconnect(); for _,p in ipairs(tiles) do p:Destroy() end end)
+end)
+makeButton(tabFrames[9],"CLONE SELF\nSpawn Clone",c9,function() getCharParts(); local c=character:Clone(); c:SetPrimaryPartCFrame(rootPart.CFrame*CFrame.new(6,0,0)); c.Parent=workspace; task.delay(10,function() c:Destroy() end) end)
+makeButton(tabFrames[9],"AIR PLATFORM\nFloat Platform",c9,function()
+	getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(25,1,25); p.Anchored=true; p.CanCollide=true; p.Transparency=0.4; p.BrickColor=BrickColor.new("Bright blue"); p.CFrame=CFrame.new(rootPart.Position-Vector3.new(0,4,0)); p.Material=Enum.Material.Neon; p.Parent=workspace
+	task.delay(10,function() p:Destroy() end)
+end)
+makeButton(tabFrames[9],"GIANT LARRY\nBig Nextbot",Color3.fromRGB(80,15,15),function() spawnLarry(); if larryPart then larryPart.Size=Vector3.new(20,20,0.05) end end)
+makeButton(tabFrames[9],"SPAWN BOMB\nExplosive Part",c9,function()
+	getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(4,4,4); p.Shape=Enum.PartType.Ball; p.BrickColor=BrickColor.new("Black"); p.CFrame=CFrame.new(rootPart.Position+Vector3.new(0,10,0)); p.Parent=workspace
+	task.delay(2,function() local e=Instance.new("Explosion"); e.Position=p.Position; e.BlastRadius=20; e.BlastPressure=8e5; e.ExplosionType=Enum.ExplosionType.NoCraters; e.Parent=workspace; p:Destroy() end)
+end)
+makeButton(tabFrames[9],"TRAIL\nLeave a Trail",c9,function()
+	local trail=Instance.new("Trail")
+	local a0=Instance.new("Attachment"); a0.Position=Vector3.new(0,1,0); a0.Parent=rootPart
+	local a1=Instance.new("Attachment"); a1.Position=Vector3.new(0,-1,0); a1.Parent=rootPart
+	trail.Attachment0=a0; trail.Attachment1=a1; trail.Lifetime=2; trail.Color=ColorSequence.new(Color3.fromRGB(220,170,40)); trail.LightEmission=0.5; trail.Parent=rootPart
+end)
+makeButton(tabFrames[9],"FORCEFIELD\nShield",c9,function() getCharParts(); local ff=Instance.new("ForceField"); ff.Parent=character; task.delay(10,function() ff:Destroy() end) end)
+makeButton(tabFrames[9],"MAGNET\nPull Players",c9,function()
+	getCharParts()
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p~=player and p.Character then
+			local hr=p.Character:FindFirstChild("HumanoidRootPart")
+			if hr then
+				local dir=(rootPart.Position-hr.Position)
+				if dir.Magnitude>0 then
+					local bv2=Instance.new("BodyVelocity"); bv2.Velocity=dir.Unit*80; bv2.MaxForce=Vector3.new(1e6,1e6,1e6); bv2.Parent=hr
+					task.delay(0.5,function() bv2:Destroy() end)
+				end
+			end
+		end
+	end
+end)
+makeButton(tabFrames[9],"TORNADO\nSpin Players",c9,function()
+	getCharParts()
+	for _,p in ipairs(Players:GetPlayers()) do
+		if p~=player and p.Character then
+			local hr=p.Character:FindFirstChild("HumanoidRootPart")
+			if hr then
+				local bg2=Instance.new("BodyAngularVelocity"); bg2.AngularVelocity=Vector3.new(0,30,0); bg2.MaxTorque=Vector3.new(0,1e6,0); bg2.Parent=hr
+				task.delay(3,function() bg2:Destroy() end)
+			end
+		end
+	end
+end)
+
+-- === BUILDS TAB (tab 10) ===
+makeButton(tabFrames[10],"SPAWN WALL\nLarge Wall",c10,function() getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(30,20,1); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+rootPart.CFrame.LookVector*5+Vector3.new(0,5,0)); p.BrickColor=BrickColor.new("Medium stone grey"); p.Parent=workspace end)
+makeButton(tabFrames[10],"SPAWN BLOCK\n5x5 Block",c10,function() getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(5,5,5); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(0,5,0)); p.BrickColor=BrickColor.new("Bright blue"); p.Material=Enum.Material.Neon; p.Parent=workspace end)
+makeButton(tabFrames[10],"SPAWN RAMP\nAngled Ramp",c10,function() getCharParts(); local p=Instance.new("Part"); p.Size=Vector3.new(10,0.5,15); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(0,-1,8))*CFrame.Angles(-0.3,0,0); p.BrickColor=BrickColor.new("Bright green"); p.Parent=workspace end)
+makeButton(tabFrames[10],"BRIDGE\nFlat Bridge",c10,function()
+	getCharParts(); local dir=workspace.CurrentCamera.CFrame.LookVector
+	for i=1,8 do
+		local p=Instance.new("Part"); p.Size=Vector3.new(8,0.5,8); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+dir*(i*8)); p.BrickColor=BrickColor.new("Medium stone grey"); p.Parent=workspace
+	end
+end)
+makeButton(tabFrames[10],"FLOOR GRID\n5x5 Floor",c10,function()
+	getCharParts()
+	for x=-2,2 do for z=-2,2 do
+		local p=Instance.new("Part"); p.Size=Vector3.new(8,0.5,8); p.Anchored=true; p.CanCollide=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(x*8,-4,z*8)); p.BrickColor=BrickColor.new("Sand green"); p.Parent=workspace
+	end end
+end)
+makeButton(tabFrames[10],"GLASS DOME\nArena Dome",c10,function()
+	getCharParts()
+	for i=1,16 do
+		local a=i*(math.pi*2/16)
+		for j=1,6 do
+			local b=j*(math.pi/7)
+			local r=40
+			local x=r*math.sin(b)*math.cos(a); local y=r*math.cos(b)+30; local z=r*math.sin(b)*math.sin(a)
+			local p=Instance.new("Part"); p.Size=Vector3.new(6,6,0.5); p.Anchored=true; p.CanCollide=true; p.Material=Enum.Material.Glass; p.Transparency=0.6; p.Color=Color3.fromRGB(100,200,255)
+			p.CFrame=CFrame.new(rootPart.Position+Vector3.new(x,y,z))*CFrame.Angles(b,a,0); p.Parent=workspace
+		end
+	end
+end)
+makeButton(tabFrames[10],"NEON TOWER\nTall Tower",c10,function()
+	getCharParts()
+	for i=1,12 do
+		local p=Instance.new("Part"); p.Size=Vector3.new(6,6,6); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(15,i*6-3,0)); p.Color=Color3.fromHSV((i/12),1,1); p.Material=Enum.Material.Neon; p.Parent=workspace
+	end
+end)
+makeButton(tabFrames[10],"CLEAR BUILDS\nRemove Parts",c10,function()
+	for _,p in ipairs(workspace:GetChildren()) do
+		if p:IsA("Part") and p.Anchored and p.Name=="Part" then p:Destroy() end
+	end
+end)
+makeButton(tabFrames[10],"SPAWN SPHERE\nLarge Ball",c10,function() getCharParts(); local p=Instance.new("Part"); p.Shape=Enum.PartType.Ball; p.Size=Vector3.new(10,10,10); p.Anchored=true; p.CFrame=CFrame.new(rootPart.Position+Vector3.new(0,10,0)); p.Material=Enum.Material.Neon; p.Color=Color3.fromRGB(220,170,40); p.Parent=workspace end)
+makeButton(tabFrames[10],"CAGE\nTrap Yourself",c10,function()
+	getCharParts()
+	local walls={{Vector3.new(12,10,0.5),Vector3.new(0,5,6)},{Vector3.new(12,10,0.5),Vector3.new(0,5,-6)},{Vector3.new(0.5,10,12),Vector3.new(6,5,0)},{Vector3.new(0.5,10,12),Vector3.new(-6,5,0)},{Vector3.new(12,0.5,12),Vector3.new(0,10,0)}}
+	for _,w in ipairs(walls) do local p=Instance.new("Part"); p.Size=w[1]; p.Anchored=true; p.Transparency=0.5; p.BrickColor=BrickColor.new("Bright red"); p.CFrame=CFrame.new(rootPart.Position+w[2]); p.Parent=workspace end
+end)
+
+-- === AUDIO TAB (tab 11) ===
+makeButton(tabFrames[11],"GOAT ANTHEM\nToggle Music",c11,function()
+	if musicSound then musicSound:Stop(); musicSound:Destroy(); musicSound=nil; return end
+	musicSound=Instance.new("Sound"); musicSound.SoundId="rbxassetid://18552853630"; musicSound.Volume=1; musicSound.Looped=true; musicSound.RollOffMaxDistance=1000000; musicSound.RollOffMinDistance=1000000; musicSound.Parent=workspace; musicSound:Play()
+end)
+makeButton(tabFrames[11],"HORROR AUDIO\nToggle",Color3.fromRGB(80,10,10),function()
+	if chaosSound then chaosSound:Stop(); chaosSound:Destroy(); chaosSound=nil; return end
+	chaosSound=Instance.new("Sound"); chaosSound.SoundId="rbxassetid://74483181695753"; chaosSound.Volume=10; chaosSound.Looped=true; chaosSound.RollOffMaxDistance=1000000; chaosSound.RollOffMinDistance=1000000; chaosSound.Parent=workspace; chaosSound:Play()
+end)
+makeButton(tabFrames[11],"BAA SOUND\nPlay Once",c11,function() local s=Instance.new("Sound"); s.SoundId="rbxassetid://135435489"; s.Volume=10; s.RollOffMaxDistance=1000000; s.RollOffMinDistance=1000000; s.Parent=workspace; s:Play(); task.delay(4,function() s:Destroy() end) end)
+makeButton(tabFrames[11],"STOP ALL\nStop Sounds",c11,function()
+	if musicSound then musicSound:Stop(); musicSound:Destroy(); musicSound=nil end
+	if chaosSound then chaosSound:Stop(); chaosSound:Destroy(); chaosSound=nil end
+	for _,s in ipairs(workspace:GetDescendants()) do if s:IsA("Sound") then s:Stop() end end
+end)
+makeButton(tabFrames[11],"VOL UP\nIncrease",c11,function() if musicSound then musicSound.Volume=math.min(musicSound.Volume+1,10) end end)
+makeButton(tabFrames[11],"VOL DOWN\nDecrease",c11,function() if musicSound then musicSound.Volume=math.max(musicSound.Volume-1,0) end end)
+makeButton(tabFrames[11],"LARRY AUDIO\nPlay Larry Sound",c11,function() local s=Instance.new("Sound"); s.SoundId="rbxassetid://74483181695753"; s.Volume=5; s.RollOffMaxDistance=1000000; s.RollOffMinDistance=1000000; s.Parent=workspace; s:Play(); task.delay(5,function() s:Destroy() end) end)
+makeButton(tabFrames[11],"DING\nBell Sound",c11,function() local s=Instance.new("Sound"); s.SoundId="rbxassetid://6042053626"; s.Volume=5; s.RollOffMaxDistance=1000000; s.RollOffMinDistance=1000000; s.Parent=workspace; s:Play(); task.delay(3,function() s:Destroy() end) end)
+
+-- === FUN TAB (tab 12) ===
+makeButton(tabFrames[12],"NEXTBOT LARRY\nSpawn/Despawn",Color3.fromRGB(70,15,15),function() spawnLarry() end)
+makeButton(tabFrames[12],"FULL HEAL\nRestore HP",c12,function() fullHeal() end)
+makeButton(tabFrames[12],"FORCEFIELD\n10 Seconds",c12,function() getCharParts(); local ff=Instance.new("ForceField"); ff.Parent=character; task.delay(10,function() ff:Destroy() end) end)
+makeButton(tabFrames[12],"RESPAWN",c12,function() player:LoadCharacter() end)
+makeButton(tabFrames[12],"TRACTOR WAVE\nSpawn Tractors",c12,function() getCharParts(); doTractorWave() end)
+makeButton(tabFrames[12],"EXPLOSION\nSelf Blast",c12,function() getCharParts(); local e=Instance.new("Explosion"); e.Position=rootPart.Position; e.BlastRadius=15; e.BlastPressure=5e5; e.ExplosionType=Enum.ExplosionType.NoCraters; e.Parent=workspace end)
+makeButton(tabFrames[12],"MOONWALK\nWalk Back",c12,function() setWalkSpeed(-16) end)
+makeButton(tabFrames[12],"BIG JUMP\nHigh Jump",c12,function() setJumpPower(300); task.delay(5,function() setJumpPower(50) end) end)
+makeButton(tabFrames[12],"SPARKLE\nAdd Sparkles",c12,function() for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then Instance.new("Sparkles").Parent=p end end end)
+makeButton(tabFrames[12],"STAR TRAIL\nNeon Trail",c12,function()
+	getCharParts()
+	local a0=Instance.new("Attachment"); a0.Position=Vector3.new(0,1,0); a0.Parent=rootPart
+	local a1=Instance.new("Attachment"); a1.Position=Vector3.new(0,-1,0); a1.Parent=rootPart
+	local tr=Instance.new("Trail"); tr.Attachment0=a0; tr.Attachment1=a1; tr.Lifetime=1.5; tr.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(220,170,40)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,80,80))}); tr.LightEmission=0.8; tr.Parent=rootPart
+end)
+makeButton(tabFrames[12],"RANDOM COLOR\nEvery 2s",c12,function()
+	RunService.Heartbeat:Connect(function()
+		local t3=tick()%2
+		if t3<0.05 then
+			local col=Color3.fromHSV(math.random(),1,1)
+			for _,p in ipairs(character:GetDescendants()) do if p:IsA("BasePart") then p.Color=col end end
+		end
+	end)
+end)
+
+-- === MISC TAB (tab 13) ===
+makeButton(tabFrames[13],"ANTI AFK",c8,function()
+	local vs=Instance.new("VirtualUser"); vs.Parent=game
+	Players.LocalPlayer.Idled:Connect(function() vs:CaptureController(); vs:ClickButton2(Vector2.new()) end)
+end)
+makeButton(tabFrames[13],"COPY POS",c8,function() getCharParts(); local p=rootPart.Position; pcall(function() setclipboard(math.floor(p.X)..","..math.floor(p.Y)..","..math.floor(p.Z)) end) end)
+makeButton(tabFrames[13],"FULL SCREEN\nMax Window",c8,function() mainFrame.Size=UDim2.new(1,-20,1,-20); mainFrame.Position=UDim2.new(0,10,0,10) end)
+makeButton(tabFrames[13],"RESET WINDOW\nNormal Size",c8,function() mainFrame.Size=UDim2.new(0,900,0,560); mainFrame.Position=UDim2.new(0.5,-450,0.5,-280) end)
+makeButton(tabFrames[13],"WATCH ALL\nHighlight",c8,function()
+	for _,p in ipairs(Players:GetPlayers()) do if p~=player and p.Character then local hl=Instance.new("SelectionBox"); hl.Adornee=p.Character; hl.Color3=Color3.fromRGB(255,80,80); hl.LineThickness=0.05; hl.SurfaceTransparency=0.7; hl.SurfaceColor3=Color3.fromRGB(255,80,80); hl.Parent=ScreenGui; task.delay(10,function() hl:Destroy() end) end end
+end)
+makeButton(tabFrames[13],"PLAYER LIST\nPrint Names",c8,function()
+	local names={}; for _,p in ipairs(Players:GetPlayers()) do table.insert(names,p.Name) end; chatMessage(table.concat(names,", "))
+end)
+makeButton(tabFrames[13],"GOAT MODE\nAll Buffs",c8,function()
+	enableFly(); enableInfiniteJump(); setWalkSpeed(60); makeBig()
+end)
+makeButton(tabFrames[13],"RESET ALL\nClear Buffs",c8,function()
+	disableFly(); disableInfiniteJump(); setWalkSpeed(16); setJumpPower(50); setGravity(196.2); makeNormal(); disableESP(); disableAimbot(); disableNoclip()
+	if godmodeConn then godmodeConn:Disconnect(); godmodeConn=nil end
+end)
+
+-- === PARTICLES TAB (tab 14) ===
+local activeParticleConn = nil
+local particleDots = {}
+
+local function clearParticles()
+	if activeParticleConn then activeParticleConn:Disconnect(); activeParticleConn=nil end
+	for _,d in ipairs(particleDots) do if d and d.Parent then d:Destroy() end end
+	particleDots={}
+	particleCanvas.BackgroundTransparency=1
+end
+
+local function makeParticleBtn(parent, text, color, fn)
+	local btn=Instance.new("TextButton"); btn.Size=UDim2.new(0,200,0,50); btn.BackgroundColor3=color; btn.Text=text; btn.TextColor3=Color3.fromRGB(235,215,255); btn.TextSize=11; btn.Font=Enum.Font.GothamBold; btn.BorderSizePixel=0; btn.AutoButtonColor=false; btn.TextWrapped=true; btn.ZIndex=3; btn.Parent=parent
+	Instance.new("UICorner",btn).CornerRadius=UDim.new(0,10)
+	local sk2=Instance.new("UIStroke"); sk2.Color=Color3.new(math.clamp(color.R+0.1,0,1),math.clamp(color.G+0.1,0,1),math.clamp(color.B+0.1,0,1)); sk2.Thickness=1.5; sk2.Parent=btn
+	btn.MouseButton1Click:Connect(function() clearParticles(); pcall(fn) end)
+	return btn
+end
+
+local pPad=Instance.new("UIPadding"); pPad.PaddingLeft=UDim.new(0,16); pPad.PaddingTop=UDim.new(0,14); pPad.Parent=particlesPage
+local pGrid=Instance.new("UIGridLayout"); pGrid.CellSize=UDim2.new(0,200,0,50); pGrid.CellPadding=UDim2.new(0,10,0,10); pGrid.HorizontalAlignment=Enum.HorizontalAlignment.Left; pGrid.SortOrder=Enum.SortOrder.LayoutOrder; pGrid.Parent=particlesPage
+
+makeParticleBtn(particlesPage,"SPIRAL\nRotating Spiral",Color3.fromRGB(120,50,180),function()
+	local dots={}; local N=60
+	for i=1,N do
+		local d=Instance.new("Frame"); d.Size=UDim2.new(0,5,0,5); d.BackgroundColor3=Color3.fromHSV(i/N,1,1); d.BorderSizePixel=0; d.ZIndex=2; d.Parent=particleCanvas
+		Instance.new("UICorner",d).CornerRadius=UDim.new(1,0); table.insert(dots,d)
+	end
+	particleDots=dots
+	local t4=0
+	activeParticleConn=RunService.Heartbeat:Connect(function(dt)
+		t4=t4+dt*0.8
+		local cx,cy=mainFrame.AbsoluteSize.X/2,mainFrame.AbsoluteSize.Y/2
+		for i,d in ipairs(dots) do
+			local a=t4+i*(math.pi*2/N); local r=80+math.sin(t4*2+i)*30
+			local x=cx+math.cos(a)*r; local y=cy+math.sin(a)*r
+			d.Position=UDim2.new(0,x-2,0,y-2)
+			d.BackgroundColor3=Color3.fromHSV((i/N+t4*0.1)%1,1,1)
+		end
+	end)
+end)
+
+makeParticleBtn(particlesPage,"CONSTELLATION\nStar Network",Color3.fromRGB(30,40,90),function()
+	local dots={}; local N=40
+	local positions={}
+	for i=1,N do
+		local d=Instance.new("Frame"); d.Size=UDim2.new(0,4,0,4); d.BackgroundColor3=Color3.fromRGB(200,220,255); d.BorderSizePixel=0; d.ZIndex=2; d.Parent=particleCanvas
+		Instance.new("UICorner",d).CornerRadius=UDim.new(1,0)
+		local px=math.random(50,mainFrame.AbsoluteSize.X-50); local py=math.random(50,mainFrame.AbsoluteSize.Y-50)
+		positions[i]={x=px,y=py,vx=(math.random()-0.5)*20,vy=(math.random()-0.5)*20}
+		d.Position=UDim2.new(0,px-2,0,py-2); table.insert(dots,d)
+	end
+	particleDots=dots
+	local lines={}
+	for i=1,30 do
+		local l=Instance.new("Frame"); l.BackgroundColor3=Color3.fromRGB(100,130,200); l.BorderSizePixel=0; l.BackgroundTransparency=0.6; l.ZIndex=1; l.Parent=particleCanvas
+		table.insert(lines,l)
+	end
+	activeParticleConn=RunService.Heartbeat:Connect(function(dt)
+		local W=mainFrame.AbsoluteSize.X; local H=mainFrame.AbsoluteSize.Y
+		for i,pos in ipairs(positions) do
+			pos.x=pos.x+pos.vx*dt; pos.y=pos.y+pos.vy*dt
+			if pos.x<10 then pos.vx=math.abs(pos.vx) end
+			if pos.x>W-10 then pos.vx=-math.abs(pos.vx) end
+			if pos.y<10 then pos.vy=math.abs(pos.vy) end
+			if pos.y>H-10 then pos.vy=-math.abs(pos.vy) end
+			if dots[i] then dots[i].Position=UDim2.new(0,pos.x-2,0,pos.y-2) end
+		end
+		local li=1
+		for i=1,N do for j=i+1,N do
+			local dx=positions[i].x-positions[j].x; local dy=positions[i].y-positions[j].y
+			local dist=math.sqrt(dx*dx+dy*dy)
+			if dist<120 and li<=#lines then
+				local l=lines[li]; li=li+1
+				local ang=math.atan2(dy,dx)
+				l.Size=UDim2.new(0,dist,0,1)
+				l.Position=UDim2.new(0,positions[j].x,0,positions[j].y)
+				l.Rotation=math.deg(ang)
+				l.BackgroundTransparency=0.4+0.5*(dist/120)
+				l.Visible=true
+			end
+		end end
+		for k=li,#lines do if lines[k] then lines[k].Visible=false end end
+	end)
+end)
+
+makeParticleBtn(particlesPage,"WAVE\nFlowing Wave",Color3.fromRGB(20,80,140),function()
+	local dots={}; local cols2={Color3.fromRGB(80,160,255),Color3.fromRGB(120,200,255),Color3.fromRGB(180,230,255)}
+	for i=1,80 do
+		local d=Instance.new("Frame"); d.Size=UDim2.new(0,6,0,6); d.BackgroundColor3=cols2[math.random(1,3)]; d.BorderSizePixel=0; d.BackgroundTransparency=0.3; d.ZIndex=2; d.Parent=particleCanvas
+		Instance.new("UICorner",d).CornerRadius=UDim.new(1,0); table.insert(dots,d)
+	end
+	particleDots=dots
+	local t5=0
+	activeParticleConn=RunService.Heartbeat:Connect(function(dt)
+		t5=t5+dt*1.5
+		local W=mainFrame.AbsoluteSize.X; local H=mainFrame.AbsoluteSize.Y
+		for i,d in ipairs(dots) do
+			local x=(i/80)*W; local y=H/2+math.sin(t5+i*0.25)*80+math.sin(t5*0.5+i*0.1)*40
+			d.Position=UDim2.new(0,x-3,0,y-3)
+			d.BackgroundColor3=Color3.fromHSV((0.55+math.sin(t5+i*0.1)*0.1)%1,0.8,1)
+		end
+	end)
+end)
+
+makeParticleBtn(particlesPage,"SNOW\nFalling Snow",Color3.fromRGB(180,210,240),function()
+	local dots={}; local snowflakes={}
+	local W=mainFrame.AbsoluteSize.X; local H=mainFrame.AbsoluteSize.Y
+	for i=1,70 do
+		local d=Instance.new("Frame"); local sz=math.random(3,8); d.Size=UDim2.new(0,sz,0,sz); d.BackgroundColor3=Color3.fromRGB(230,240,255); d.BorderSizePixel=0; d.BackgroundTransparency=0.1; d.ZIndex=2; d.Parent=particleCanvas
+		Instance.new("UICorner",d).CornerRadius=UDim.new(1,0)
+		snowflakes[i]={x=math.random(0,W),y=math.random(-H,0),spd=math.random(20,60),drift=math.random()-0.5}
+		d.Position=UDim2.new(0,snowflakes[i].x,0,snowflakes[i].y); table.insert(dots,d)
+	end
+	particleDots=dots
+	activeParticleConn=RunService.Heartbeat:Connect(function(dt)
+		local W2=mainFrame.AbsoluteSize.X; local H2=mainFrame.AbsoluteSize.Y
+		for i,sf in ipairs(snowflakes) do
+			sf.y=sf.y+sf.spd*dt; sf.x=sf.x+sf.drift*20*dt
+			if sf.y>H2+10 then sf.y=-10; sf.x=math.random(0,W2) end
+			if sf.x<0 then sf.x=W2 end; if sf.x>W2 then sf.x=0 end
+			if dots[i] then dots[i].Position=UDim2.new(0,sf.x,0,sf.y) end
+		end
+	end)
+end)
+
+makeParticleBtn(particlesPage,"MATRIX\nFalling Code",Color3.fromRGB(0,40,0),function()
+	local chars={"0","1","G","O","A","T",">","|","#","$","@"}
+	local cols3={}; local W=mainFrame.AbsoluteSize.X; local H=mainFrame.AbsoluteSize.Y
+	local cols4=math.floor(W/18)
+	for i=1,cols4 do
+		local lblm=Instance.new("TextLabel"); lblm.Size=UDim2.new(0,18,0,H); lblm.Position=UDim2.new(0,(i-1)*18,0,0); lblm.BackgroundTransparency=1; lblm.Text=""; lblm.TextColor3=Color3.fromRGB(0,220,0); lblm.TextSize=14; lblm.Font=Enum.Font.Code; lblm.TextXAlignment=Enum.TextXAlignment.Center; lblm.TextYAlignment=Enum.TextYAlignment.Top; lblm.ZIndex=2; lblm.Parent=particleCanvas
+		local off=-math.random(0,30)
+		table.insert(cols3,{lbl=lblm,offset=off,spd=math.random(8,20)})
+		table.insert(particleDots,lblm)
+	end
+	local t6=0
+	activeParticleConn=RunService.Heartbeat:Connect(function(dt)
+		t6=t6+dt
+		local H2=mainFrame.AbsoluteSize.Y
+		for _,col in ipairs(cols3) do
+			col.offset=col.offset+col.spd*dt
+			if col.offset>H2/14+5 then col.offset=-math.random(5,25) end
+			local lines={}
+			for j=1,math.floor(H2/14) do
+				local row=j+math.floor(col.offset)
+				if row>=0 then table.insert(lines,chars[math.random(1,#chars)]) else table.insert(lines," ") end
+			end
+			col.lbl.Text=table.concat(lines,"\n")
+		end
+	end)
+end)
+
+makeParticleBtn(particlesPage,"FIREWORKS\nBurst Effect",Color3.fromRGB(80,40,10),function()
+	local function burst()
+		local cx=math.random(100,mainFrame.AbsoluteSize.X-100); local cy=math.random(80,mainFrame.AbsoluteSize.Y-80)
+		local col=Color3.fromHSV(math.random(),1,1); local parts2={}
+		for i=1,25 do
+			local d=Instance.new("Frame"); d.Size=UDim2.new(0,5,0,5); d.BackgroundColor3=col; d.BorderSizePixel=0; d.ZIndex=3; d.Position=UDim2.new(0,cx,0,cy); d.Parent=particleCanvas
+			Instance.new("UICorner",d).CornerRadius=UDim.new(1,0)
+			local ang=i*(math.pi*2/25); local spd2=math.random(80,200)
+			table.insert(parts2,{frame=d,vx=math.cos(ang)*spd2,vy=math.sin(ang)*spd2,life=1})
+			table.insert(particleDots,d)
+		end
+		local conn; conn=RunService.Heartbeat:Connect(function(dt)
+			local alive=false
+			for _,p2 in ipairs(parts2) do
+				if p2.life>0 then
+					alive=true; p2.life=p2.life-dt*1.2; p2.vy=p2.vy+200*dt
+					local nx=p2.frame.Position.X.Offset+p2.vx*dt; local ny=p2.frame.Position.Y.Offset+p2.vy*dt
+					p2.frame.Position=UDim2.new(0,nx,0,ny); p2.frame.BackgroundTransparency=math.clamp(1-p2.life,0,1)
+				end
+			end
+			if not alive then conn:Disconnect(); for _,p3 in ipairs(parts2) do if p3.frame.Parent then p3.frame:Destroy() end end end
+		end)
+	end
+	local fireConn; local t7=0; fireConn=RunService.Heartbeat:Connect(function(dt)
+		t7=t7+dt; if t7>0.8 then t7=0; burst() end
+	end)
+	activeParticleConn=fireConn
+end)
+
+makeParticleBtn(particlesPage,"NONE\nClear Effects",Color3.fromRGB(40,40,40),function()
+	clearParticles()
+end)
+
+-- === SETTINGS PAGE ===
+local sPad=Instance.new("UIPadding"); sPad.PaddingLeft=UDim.new(0,18); sPad.PaddingTop=UDim.new(0,16); sPad.Parent=settingsPage
+local sList=Instance.new("UIListLayout"); sList.Padding=UDim.new(0,16); sList.SortOrder=Enum.SortOrder.LayoutOrder; sList.Parent=settingsPage
+
+local function sLabel(t)
+	local l=Instance.new("TextLabel"); l.Size=UDim2.new(1,-36,0,20); l.BackgroundTransparency=1; l.Text=t; l.TextColor3=Color3.fromRGB(210,165,60); l.TextSize=13; l.Font=Enum.Font.GothamBold; l.TextXAlignment=Enum.TextXAlignment.Left; l.ZIndex=3; l.Parent=settingsPage; return l
+end
+local function sRow()
+	local f=Instance.new("Frame"); f.Size=UDim2.new(1,-36,0,36); f.BackgroundTransparency=1; f.ZIndex=3; f.Parent=settingsPage
+	local hl=Instance.new("UIListLayout"); hl.FillDirection=Enum.FillDirection.Horizontal; hl.Padding=UDim.new(0,8); hl.VerticalAlignment=Enum.VerticalAlignment.Center; hl.Parent=f; return f
+end
+local function sBtn(parent,text,color,cb)
+	local b=Instance.new("TextButton"); b.Size=UDim2.new(0,80,0,32); b.BackgroundColor3=color; b.BorderSizePixel=0; b.Text=text; b.TextColor3=Color3.fromRGB(235,215,165); b.TextSize=11; b.Font=Enum.Font.GothamBold; b.ZIndex=3; b.Parent=parent
+	Instance.new("UICorner",b).CornerRadius=UDim.new(0,7); Instance.new("UIStroke",b).Color=Color3.new(math.clamp(color.R+0.1,0,1),math.clamp(color.G+0.07,0,1),math.clamp(color.B+0.03,0,1))
+	b.MouseButton1Click:Connect(function() pcall(cb) end); return b
+end
+
+sLabel("Theme")
+local themeRow=sRow()
+for i,th in ipairs(themes) do
+	sBtn(themeRow,th.name,th.accent,function()
+		currentTheme=i; mainFrame.BackgroundColor3=th.bg; mainStroke.Color=th.accent
+		titleBar.BackgroundColor3=Color3.new(math.clamp(th.bg.R+0.05,0,1),math.clamp(th.bg.G+0.03,0,1),math.clamp(th.bg.B+0.01,0,1))
+		tabBarFrame.BackgroundColor3=Color3.new(math.clamp(th.bg.R+0.03,0,1),math.clamp(th.bg.G+0.02,0,1),th.bg.B)
+	end)
+end
+
+sLabel("GUI Size")
+local sizeRow=sRow()
+local sizes={{"Compact",UDim2.new(0,720,0,460)},{"Normal",UDim2.new(0,900,0,560)},{"Large",UDim2.new(0,1060,0,660)},{"Fullscreen",UDim2.new(1,-20,1,-20)}}
+for _,sz in ipairs(sizes) do
+	sBtn(sizeRow,sz[1],Color3.fromRGB(38,30,10),function()
+		mainFrame.Size=sz[2]
+		if sz[1]=="Fullscreen" then mainFrame.Position=UDim2.new(0,10,0,10)
+		else mainFrame.Position=UDim2.new(0.5,-sz[2].X.Offset/2,0.5,-sz[2].Y.Offset/2) end
+	end)
+end
+
+sLabel("Opacity")
+local opRow=sRow()
+for _,op in ipairs({{"100%",0},{"80%",0.15},{"60%",0.35},{"40%",0.55}}) do
+	sBtn(opRow,op[1],Color3.fromRGB(38,30,10),function() mainFrame.BackgroundTransparency=op[2] end)
+end
+
+sLabel("Keybinds")
+local kbRow=sRow()
+local kbl=Instance.new("TextLabel"); kbl.Size=UDim2.new(0,500,0,30); kbl.BackgroundTransparency=1; kbl.Text="RightShift = Toggle GUI  |  F = Toggle Fly  |  G = Toggle Aimbot  |  H = Full Heal"; kbl.TextColor3=Color3.fromRGB(150,120,55); kbl.TextSize=11; kbl.Font=Enum.Font.Gotham; kbl.TextXAlignment=Enum.TextXAlignment.Left; kbl.ZIndex=3; kbl.Parent=kbRow
+
+-- KEYBINDS
+UserInputService.InputBegan:Connect(function(inp, gpe)
+	if gpe or not keyVerified then return end
+	if inp.KeyCode==Enum.KeyCode.RightShift then mainFrame.Visible=not mainFrame.Visible; reopenBtn.Visible=not mainFrame.Visible
+	elseif inp.KeyCode==Enum.KeyCode.F then flyToggle=not flyToggle; if flyToggle then enableFly() else disableFly() end
+	elseif inp.KeyCode==Enum.KeyCode.G then if aimbotEnabled then disableAimbot() else enableAimbot() end
+	elseif inp.KeyCode==Enum.KeyCode.H then fullHeal() end
+end)
+
+pcall(function()
+	StarterGui:SetCore("SendNotification",{Title="GoatSploit v4.0",Text="Loading... Enter key: G04T",Duration=5})
+end)
